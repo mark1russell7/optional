@@ -2,6 +2,16 @@
 
 This file lists the changes of each version of `@mark1russell7/optional`. The versions follow Semantic Versioning.
 
+## 1.6.0
+
+### Minor Changes
+
+- 0b86d24: The entry `/read` gets the option `unknown: "refuse"` of `decodeFields` and the decoder `decodeOneOf`. The option refuses each field that the shape does not name. The default keeps the old behavior.
+
+### Patch Changes
+
+- e3f2e16: An automated dependency update changes the shipped files, so this PATCH ships them.
+
 ## 1.5.1
 
 An automated dependency update changes the shipped files, so this PATCH ships them.
