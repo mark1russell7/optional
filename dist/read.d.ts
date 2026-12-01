@@ -113,15 +113,30 @@ export declare const decodeTime: Decoder<number>;
 export declare const decodeHttpTime: Decoder<number>;
 /** This decoder gives a record (`readRecord`). It does not examine the fields. */
 export declare const decodeRecord: Decoder<Fields>;
+/**
+ * This function makes a decoder of a text that is one of `values`, for example the ids of a table. The comparison is
+ * exact: it does not trim the text and it does not change the case. Another value gives an error with the name `expected`.
+ */
+export declare function decodeOneOf<const T extends string>(values: readonly T[], expected: string): Decoder<T>;
 /** This function makes a decoder that gives `undefined` for an absent value: `undefined` or `null`. Other values go to `decoder`. */
 export declare function decodeOptional<T>(decoder: Decoder<T>): Decoder<T | undefined>;
 /** This function makes a decoder of an array. Each item goes to `item`. The first bad item gives the error, with its index in the path. */
 export declare function decodeArray<T>(item: Decoder<T>): Decoder<readonly T[]>;
+/** The options of `decodeFields`. */
+export interface FieldsOptions {
+    /**
+     * The action for an own field that `shape` does not name. With `"ignore"`, the default, the decoder drops the field.
+     * With `"refuse"`, the field gives an error, so a misspelled key of a file does not go unseen.
+     */
+    readonly unknown?: "ignore" | "refuse";
+}
 /**
  * This function makes a decoder of a record. Each key of `shape` reads its own field with its decoder, in the order of
- * the keys of `shape`. The first bad field gives the error, with its key in the path. The decoder ignores the other fields.
+ * the keys of `shape`. The first bad field gives the error, with its key in the path. The decoder ignores the other
+ * fields. With the option `unknown: "refuse"`, the first other own field gives an error after the fields of `shape`.
+ * The expected value of that error names the keys of `shape`.
  */
-export declare function decodeFields<S extends Shape>(shape: S): Decoder<{
+export declare function decodeFields<S extends Shape>(shape: S, options?: FieldsOptions): Decoder<{
     readonly [K in keyof S]: Decoded<S[K]>;
 }>;
 /** This function gives the text of a path for a message, for example `$.items[0].id`. A key that is not a name goes in brackets. */

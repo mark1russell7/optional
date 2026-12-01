@@ -225,6 +225,14 @@ export const decodeTime = decoderOf(readTime, "time");
 export const decodeHttpTime = decoderOf(readHttpTime, "HTTP time");
 /** This decoder gives a record (`readRecord`). It does not examine the fields. */
 export const decodeRecord = decoderOf(readRecord, "record");
+/**
+ * This function makes a decoder of a text that is one of `values`, for example the ids of a table. The comparison is
+ * exact: it does not trim the text and it does not change the case. Another value gives an error with the name `expected`.
+ */
+export function decodeOneOf(values, expected) {
+    const known = new Set(values);
+    return (value) => (typeof value === "string" && known.has(value) ? ok(value) : err({ path: [], expected, found: kindOf(value) }));
+}
 /** This function makes a decoder that gives `undefined` for an absent value: `undefined` or `null`. Other values go to `decoder`. */
 export function decodeOptional(decoder) {
     return (value) => (value === undefined || value === null ? ok(undefined) : decoder(value));
@@ -247,10 +255,15 @@ export function decodeArray(item) {
 }
 /**
  * This function makes a decoder of a record. Each key of `shape` reads its own field with its decoder, in the order of
- * the keys of `shape`. The first bad field gives the error, with its key in the path. The decoder ignores the other fields.
+ * the keys of `shape`. The first bad field gives the error, with its key in the path. The decoder ignores the other
+ * fields. With the option `unknown: "refuse"`, the first other own field gives an error after the fields of `shape`.
+ * The expected value of that error names the keys of `shape`.
  */
-export function decodeFields(shape) {
+export function decodeFields(shape, options = {}) {
     const entries = Object.entries(shape);
+    const keys = new Set(Object.keys(shape));
+    const refuse = options.unknown === "refuse";
+    const expected = keys.size === 0 ? "no field" : `one of the fields ${[...keys].join(", ")}`;
     return (value) => {
         if (!isRecord(value))
             return err({ path: [], expected: "record", found: kindOf(value) });
@@ -260,6 +273,11 @@ export function decodeFields(shape) {
             if (result.tag === "err")
                 return err(below(key, result.error));
             fields.push([key, result.value]);
+        }
+        if (refuse) {
+            const other = Object.keys(value).find((key) => !keys.has(key));
+            if (other !== undefined)
+                return err({ path: [other], expected, found: kindOf(fieldOf(value, other)) });
         }
         // `Object.fromEntries` makes an own field also for the key `__proto__`.
         return ok(Object.fromEntries(fields));

@@ -9,6 +9,7 @@ import {
   decodeFields,
   decodeHttpTime,
   decodeNumber,
+  decodeOneOf,
   decodeOptional,
   decoderOf,
   decodeRecord,
@@ -378,6 +379,37 @@ describe("the decoders", () => {
       }),
     );
     expect(decoderOf(readNumber, "a count")("x")).toEqual(err({ path: [], expected: "a count", found: "string" }));
+  });
+
+  it("decodeFields with unknown: refuse names the first field that the shape does not name", () => {
+    const strict = decodeFields({ id: decodeText, count: decodeOptional(decodeNumber) }, { unknown: "refuse" });
+    const expected = "one of the fields id, count";
+    expect(strict({ id: "a" })).toEqual(ok({ id: "a", count: undefined }));
+    expect(strict({ id: "a", cuont: 2 })).toEqual(err({ path: ["cuont"], expected, found: "number" }));
+    // A bad field of the shape comes first, before an unknown field.
+    expect(strict({ extra: true, id: 7 })).toEqual(err({ path: ["id"], expected: "text", found: "number" }));
+    expect(strict(JSON.parse('{"id": "a", "__proto__": {}}'))).toEqual(err({ path: ["__proto__"], expected, found: "object" }));
+    expect(decodeFields({}, { unknown: "refuse" })({ a: null })).toEqual(err({ path: ["a"], expected: "no field", found: "null" }));
+    const nested = decodeFields({ items: decodeArray(strict) }, { unknown: "refuse" });
+    expect(nested({ items: [{ id: "a" }, { id: "b", at: "x" }] })).toEqual(err({ path: ["items", 1, "at"], expected, found: "string" }));
+    // With the default option and with "ignore", the decoder drops the other fields.
+    fc.assert(
+      fc.property(fc.dictionary(fc.string(), fc.jsonValue()), (extra) => {
+        const value = { ...extra, id: "a" };
+        expect(decodeFields({ id: decodeText })(value)).toEqual(ok({ id: "a" }));
+        expect(decodeFields({ id: decodeText }, { unknown: "ignore" })(value)).toEqual(ok({ id: "a" }));
+        expect(decodeFields({ id: decodeText }, { unknown: "refuse" })(value).tag).toBe(Object.keys(value).length === 1 ? "ok" : "err");
+      }),
+    );
+  });
+
+  it("decodeOneOf gives a text of its table, and names the table for each other value", () => {
+    const rating = decodeOneOf(["catalytic", "non-catalytic"], "a stove rating");
+    expect(rating("catalytic")).toEqual(ok("catalytic"));
+    for (const [value, found] of [[" catalytic", "string"], ["Catalytic", "string"], [1, "number"], [undefined, "undefined"], [["catalytic"], "array"]] as const) {
+      expect(rating(value)).toEqual(err({ path: [], expected: "a stove rating", found }));
+    }
+    expect(decodeOneOf([], "nothing")("a").tag).toBe("err");
   });
 
   it("keep the key __proto__ as an own field of the value", () => {

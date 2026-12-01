@@ -282,6 +282,15 @@ export const decodeHttpTime: Decoder<number> = decoderOf(readHttpTime, "HTTP tim
 /** This decoder gives a record (`readRecord`). It does not examine the fields. */
 export const decodeRecord: Decoder<Fields> = decoderOf(readRecord, "record");
 
+/**
+ * This function makes a decoder of a text that is one of `values`, for example the ids of a table. The comparison is
+ * exact: it does not trim the text and it does not change the case. Another value gives an error with the name `expected`.
+ */
+export function decodeOneOf<const T extends string>(values: readonly T[], expected: string): Decoder<T> {
+  const known: ReadonlySet<string> = new Set(values);
+  return (value) => (typeof value === "string" && known.has(value) ? ok(value as T) : err({ path: [], expected, found: kindOf(value) }));
+}
+
 /** This function makes a decoder that gives `undefined` for an absent value: `undefined` or `null`. Other values go to `decoder`. */
 export function decodeOptional<T>(decoder: Decoder<T>): Decoder<T | undefined> {
   return (value) => (value === undefined || value === null ? ok(undefined) : decoder(value));
@@ -303,12 +312,26 @@ export function decodeArray<T>(item: Decoder<T>): Decoder<readonly T[]> {
   };
 }
 
+/** The options of `decodeFields`. */
+export interface FieldsOptions {
+  /**
+   * The action for an own field that `shape` does not name. With `"ignore"`, the default, the decoder drops the field.
+   * With `"refuse"`, the field gives an error, so a misspelled key of a file does not go unseen.
+   */
+  readonly unknown?: "ignore" | "refuse";
+}
+
 /**
  * This function makes a decoder of a record. Each key of `shape` reads its own field with its decoder, in the order of
- * the keys of `shape`. The first bad field gives the error, with its key in the path. The decoder ignores the other fields.
+ * the keys of `shape`. The first bad field gives the error, with its key in the path. The decoder ignores the other
+ * fields. With the option `unknown: "refuse"`, the first other own field gives an error after the fields of `shape`.
+ * The expected value of that error names the keys of `shape`.
  */
-export function decodeFields<S extends Shape>(shape: S): Decoder<{ readonly [K in keyof S]: Decoded<S[K]> }> {
+export function decodeFields<S extends Shape>(shape: S, options: FieldsOptions = {}): Decoder<{ readonly [K in keyof S]: Decoded<S[K]> }> {
   const entries = Object.entries(shape);
+  const keys = new Set(Object.keys(shape));
+  const refuse = options.unknown === "refuse";
+  const expected = keys.size === 0 ? "no field" : `one of the fields ${[...keys].join(", ")}`;
   return (value) => {
     if (!isRecord(value)) return err({ path: [], expected: "record", found: kindOf(value) });
     const fields: [string, unknown][] = [];
@@ -316,6 +339,10 @@ export function decodeFields<S extends Shape>(shape: S): Decoder<{ readonly [K i
       const result = decoder(fieldOf(value, key));
       if (result.tag === "err") return err(below(key, result.error));
       fields.push([key, result.value]);
+    }
+    if (refuse) {
+      const other = Object.keys(value).find((key) => !keys.has(key));
+      if (other !== undefined) return err({ path: [other], expected, found: kindOf(fieldOf(value, other)) });
     }
     // `Object.fromEntries` makes an own field also for the key `__proto__`.
     return ok(Object.fromEntries(fields) as { readonly [K in keyof S]: Decoded<S[K]> });

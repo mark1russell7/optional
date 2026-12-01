@@ -72,6 +72,8 @@ The entry `@mark1russell7/optional/read` reads unknown values, for example the v
 | `fieldOf`, `textOf`, `numberOf`, `booleanOf`, `timeOf`, `httpTimeOf`, `recordOf`, `arrayOf` | The same reads on an own field of a record |
 | `decodeText`, `decodeNumber`, `decodeBoolean`, `decodeTime`, `decodeHttpTime`, `decodeRecord`, `decoderOf(reader, expected)` | Decoders of one value |
 | `decodeArray(item)`, `decodeFields(shape)`, `decodeOptional(decoder)` | Decoders of an array, of a record and of an optional value |
+| `decodeFields(shape, { unknown: "refuse" })` | A decoder of a record that refuses each field that `shape` does not name. A misspelled key of a file gives an error. |
+| `decodeOneOf(values, expected)` | A decoder of a text that is one of `values`, for example the ids of a table |
 | `DecodeError`, `pathText(path)`, `kindOf(value)` | The error: the path as keys and indexes, the expected value and the kind of the found value. It does not hold the value. |
 
 ```ts

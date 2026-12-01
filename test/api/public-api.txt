@@ -43,6 +43,7 @@ DecodeError: dist/read.d.ts#DecodeError
 Decoded: dist/read.d.ts#Decoded
 Decoder: dist/read.d.ts#Decoder
 Fields: dist/read.d.ts#Fields
+FieldsOptions: dist/read.d.ts#FieldsOptions
 Path: dist/read.d.ts#Path
 Reader: dist/read.d.ts#Reader
 Shape: dist/read.d.ts#Shape
@@ -54,6 +55,7 @@ decodeBoolean: dist/read.d.ts#decodeBoolean
 decodeFields: dist/read.d.ts#decodeFields
 decodeHttpTime: dist/read.d.ts#decodeHttpTime
 decodeNumber: dist/read.d.ts#decodeNumber
+decodeOneOf: dist/read.d.ts#decodeOneOf
 decodeOptional: dist/read.d.ts#decodeOptional
 decodeRecord: dist/read.d.ts#decodeRecord
 decodeText: dist/read.d.ts#decodeText
@@ -199,6 +201,11 @@ export type Decoder<T> = (value: unknown) => Result<T, DecodeError>;
 ### dist/read.d.ts#Fields
 export type Fields = Readonly<Record<string, unknown>>;
 
+### dist/read.d.ts#FieldsOptions
+export interface FieldsOptions {
+    readonly unknown?: "ignore" | "refuse";
+}
+
 ### dist/read.d.ts#Path
 export type Path = readonly (string | number)[];
 
@@ -224,7 +231,7 @@ export declare function decodeArray<T>(item: Decoder<T>): Decoder<readonly T[]>;
 export declare const decodeBoolean: Decoder<boolean>;
 
 ### dist/read.d.ts#decodeFields
-export declare function decodeFields<S extends Shape>(shape: S): Decoder<{
+export declare function decodeFields<S extends Shape>(shape: S, options?: FieldsOptions): Decoder<{
     readonly [K in keyof S]: Decoded<S[K]>;
 }>;
 
@@ -233,6 +240,9 @@ export declare const decodeHttpTime: Decoder<number>;
 
 ### dist/read.d.ts#decodeNumber
 export declare const decodeNumber: Decoder<number>;
+
+### dist/read.d.ts#decodeOneOf
+export declare function decodeOneOf<const T extends string>(values: readonly T[], expected: string): Decoder<T>;
 
 ### dist/read.d.ts#decodeOptional
 export declare function decodeOptional<T>(decoder: Decoder<T>): Decoder<T | undefined>;
