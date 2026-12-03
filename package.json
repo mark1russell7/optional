@@ -9,7 +9,7 @@
     "url": "git+https://github.com/mark1russell7/optional.git"
   },
   "type": "module",
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.25.1",
   "engines": {
     "node": ">=22.12"
   },
