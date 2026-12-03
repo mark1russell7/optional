@@ -49,7 +49,7 @@
     "@mark1russell7/api-report": "^0.5.0",
     "@mark1russell7/conventions": "^0.61.1",
     "@mark1russell7/cue": "^2.0.0",
-    "@mark1russell7/ste-lint": "github:mark1russell7/ste-lint#f597d6c1e09bcfcb487bb575825d6d5f29e9e0c7",
+    "@mark1russell7/ste-lint": "^0.9.0",
     "@types/node": "^26.6.4",
     "@vitest/coverage-v8": "^5.0.3",
     "fast-check": "^4.10.2",
