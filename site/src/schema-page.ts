@@ -60,10 +60,11 @@ const results = selfCheck();
 const self = byId("self-list");
 self.dataset["ok"] = String(results.every((r) => r.ok));
 self.replaceChildren(...results.map((r) => h("li", { "data-ok": String(r.ok) }, h("strong", {}, r.ok ? "pass " : "FAIL "), h("span", {}, `${r.name}: ${r.found}`))));
-// The site check of CI counts each console error as a problem of the page.
-for (const r of results.filter((entry) => !entry.ok)) console.error(`the self-check of the schema page failed: ${r.name}: ${r.found}`);
+const failures = results.filter((entry) => !entry.ok).map((r) => `the self-check of the schema page failed: ${r.name}: ${r.found}`);
 
 const policy = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content") ?? "";
 byId("policy").textContent = policy === "" ? "no policy" : policy;
-if (!/script-src 'self'/.test(policy) || /unsafe-eval|unsafe-inline/.test(policy)) console.error("the schema page has no strict content security policy");
+if (!/script-src 'self'/.test(policy) || /unsafe-eval|unsafe-inline/.test(policy)) failures.push("the schema page has no strict content security policy");
 showBuild(byId("build"), __BUILD__, "mark1russell7/optional");
+// The site check of CI counts each uncaught exception as a problem of the page. The throw comes last, so the page shows each result first.
+if (failures.length > 0) throw new Error(failures.join("; "));
