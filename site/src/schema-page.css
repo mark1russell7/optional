@@ -1,0 +1,78 @@
+/* The page schema/: two text areas, the result and the self-check. */
+.schema-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 12px;
+}
+
+@media (min-width: 900px) {
+  .schema-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.schema-text {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 8px;
+  resize: vertical;
+  color: inherit;
+  background: var(--bg, transparent);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+
+.schema-result {
+  margin-top: 12px;
+}
+
+.schema-summary {
+  margin: 4px 0;
+  font-weight: 650;
+}
+
+.schema-result[data-state="ok"] .schema-summary {
+  color: var(--some);
+}
+
+.schema-result[data-state="errors"] .schema-summary,
+.schema-result[data-state="problems"] .schema-summary,
+.schema-result[data-state="json"] .schema-summary {
+  color: var(--error);
+}
+
+.schema-errors {
+  margin: 0;
+  padding-left: 1.2rem;
+  overflow-wrap: anywhere;
+}
+
+.schema-errors li {
+  margin: 4px 0;
+}
+
+.schema-errors .pointer {
+  color: var(--value);
+}
+
+.schema-errors li[data-ok="false"] strong {
+  color: var(--error);
+}
+
+.schema-errors li[data-ok="true"] strong {
+  color: var(--some);
+}
+
+.policy {
+  margin-top: 14px;
+}
+
+.policy-text {
+  display: block;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}

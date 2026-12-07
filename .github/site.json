@@ -10,6 +10,6 @@
   "packages": "@mark1russell7/optional",
   "site-name": "optional",
   "site-check": true,
-  "site-check-pages": "/,/releases/,/status/",
+  "site-check-pages": "/,/schema/,/releases/,/status/",
   "site-check-probe": "site/src/check-probe.ts"
 }
