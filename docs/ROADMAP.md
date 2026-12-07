@@ -5,7 +5,7 @@ This file is the plan of optional. The Status page of the site reads it.
 | ID | Item | Status | Summary |
 | --- | --- | --- | --- |
 | O1 | The conventions check in CI | in progress | CI starts `pnpm check:conventions` of `@mark1russell7/conventions` 0.22.0. A run of `main` then ends, and a newer push cancels only the run of a pull request. |
-| O6 | JSON Schema checks | in progress | The entry `/schema` checks a value against a JSON Schema of draft 2020-12. It gives the JSON Pointer of each bad field. The official test suite and a site page under a strict content security policy check it. Version 1.7.0. |
+| O6 | JSON Schema checks | in progress | The entry `/schema` checks a value against a JSON Schema of draft 2020-12. It gives the JSON Pointer of each bad field. The official test suite and a site page under a content security policy with no `unsafe-eval` check it. Version 1.7.0. |
 | O4 | A reader of HTTP dates | done | `readHttpTime` in the entry `/read` reads the dates of RFC 9110 and RFC 5322, for example `Wed, 18 Nov 2026 10:30:00 GMT`. The feeds that read these dates with `Date.parse` move to it after the release. Version 1.5.0. |
 | O5 | The plain object check | done | `isPlainObject` in the entry `/read` is true for a record whose prototype is `Object.prototype` or `null`. The local copies of the repositories move to it. Version 1.4.0. |
 | O3 | Typed reads of unknown values | done | The entry `@mark1russell7/optional/read` has the record check, readers that give `undefined` for a wrong type, and decoders that give the path of the first bad field. Version 1.3.0. |

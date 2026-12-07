@@ -142,7 +142,7 @@ The site [mark1russell7.github.io/optional](https://mark1russell7.github.io/opti
 
 - The pipeline playground shows the value after each step. After a `none`, the functions of the next steps do not operate.
 - The law panel checks the functor laws and the monad laws on random cases from a seed.
-- The page [schema](https://mark1russell7.github.io/optional/schema/) checks a value against a schema. The page has a strict content security policy with no `unsafe-eval`. At each load, it checks its examples. The site check of CI fails when a check fails or the policy stops the checker.
+- The page [schema](https://mark1russell7.github.io/optional/schema/) checks a value against a schema. The page has a content security policy with no `unsafe-eval`. At each load, it checks its examples. The site check of CI fails when a check fails or the policy stops the checker.
 
 The source of the site is in `site/`. `pnpm --filter @optional/site run dev` starts it.
 

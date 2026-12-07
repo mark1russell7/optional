@@ -224,7 +224,7 @@ describe("the keyword lists", () => {
 });
 
 describe("the content security policy", () => {
-  // The site page schema/ runs the checker under a strict policy in the browser check of CI. This test reads the built file.
+  // The site page schema/ runs the checker under a policy with no unsafe-eval in the browser check of CI. This test reads the built file.
   it("has no code made from a text at run time in the built entry", () => {
     const built = readFileSync(new URL("../dist/schema.js", import.meta.url), "utf8");
     expect(built).not.toMatch(/\beval\s*\(|\bnew\s+Function\b|\bFunction\s*\(/);
