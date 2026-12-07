@@ -86,12 +86,63 @@ const result = feed({ items: [{ id: "a", sent: "2026-11-18T10:00:00Z" }, { id: "
 if (result.tag === "err") pathText(result.error.path); // "$.items[1].sent"
 ```
 
+## Schema checks
+
+The entry `@mark1russell7/optional/schema` checks a value against a JSON Schema of draft 2020-12. It has no dependency.
+
+- A bad value gives one error for each bad field, not only the first error. Each error has the JSON Pointer (RFC 6901) of its field.
+- The checker reads the schema one time, before the first value. A bad schema gives a list of problems, and no checker.
+- The checker reads the schema as data. It makes no code from a text, so it operates under a content security policy with no `unsafe-eval`.
+- The checker does not fetch a schema. The option `schemas` gives the documents that a `$ref` refers to.
+- `multipleOf` is exact for decimal numbers, so `0.3` is a multiple of `0.1`. A length counts code points, not UTF-16 units.
+
+| Export | What it does |
+|---|---|
+| `schemaChecker(schema, options?)` | A `Result`: a checker, or the problems of the schema. Each problem has its document, JSON Pointer, keyword and words. |
+| `SchemaChecker<T>` | A checker: the value, or a list of `SchemaError`. `T` is a statement of the caller, not a proof. |
+| `SchemaError` | A `DecodeError` of the entry `/read`, with three more fields: `pointer`, `keyword` and `schemaPointer` |
+| `schemaDecoder(checker)` | A decoder of the entry `/read`, with the first error of the checker |
+| `pointerText(path)` | The JSON Pointer of a path, for example `/lines/0/sku` |
+| `SUPPORTED_KEYWORDS`, `ANNOTATION_KEYWORDS`, `UNSUPPORTED_KEYWORDS` | The keywords that the checker applies, the keywords that refuse no value, and the keywords that it does not support, each with the reason |
+
+```ts
+import { schemaChecker } from "@mark1russell7/optional/schema";
+
+const checker = schemaChecker({
+  type: "object",
+  required: ["id"],
+  properties: { id: { type: "string" }, lines: { type: "array", items: { type: "integer", minimum: 1 } } },
+});
+if (checker.tag === "ok") checker.value({ lines: [1, 0, "2"] });
+// { tag: "err", error: [
+//   { pointer: "/id", keyword: "required", ... },
+//   { pointer: "/lines/1", keyword: "minimum", ... },
+//   { pointer: "/lines/2", keyword: "type", ... } ] }
+```
+
+### Keywords
+
+The checker applies each keyword of the vocabularies core, applicator, unevaluated and validation of draft 2020-12. This includes `$ref`, `$dynamicRef`, `unevaluatedProperties` and `unevaluatedItems`.
+
+These items are not supported:
+
+| Item | Reason |
+|---|---|
+| `$vocabulary` | The checker has one dialect: each vocabulary of draft 2020-12, with `format` as an annotation. A meta-schema cannot change the vocabularies. |
+| A `$schema` of a different draft | The checker gives a problem of the schema, not a check of a different draft. |
+| `format` as an assertion | Draft 2020-12 makes `format` an annotation by default. The checker reads `format`, `contentEncoding`, `contentMediaType` and `contentSchema` as annotations. |
+| `dependencies` | This keyword is not a keyword of draft 2020-12. Use `dependentRequired` and `dependentSchemas`. |
+| Integers past 2^53 | `JSON.parse` reads each number as a double. The checker compares the doubles that it gets. |
+
+The tests start the official JSON Schema Test Suite for draft 2020-12. The file `test/json-schema-suite/README.md` gives the commit, the license and the reason of each skipped test case.
+
 ## Site
 
 The site [mark1russell7.github.io/optional](https://mark1russell7.github.io/optional/) shows the package live in the browser:
 
 - The pipeline playground shows the value after each step. After a `none`, the functions of the next steps do not operate.
 - The law panel checks the functor laws and the monad laws on random cases from a seed.
+- The page [schema](https://mark1russell7.github.io/optional/schema/) checks a value against a schema. The page has a strict content security policy with no `unsafe-eval`. At each load, it checks its examples. The site check of CI fails when a check fails or the policy stops the checker.
 
 The source of the site is in `site/`. `pnpm --filter @optional/site run dev` starts it.
 

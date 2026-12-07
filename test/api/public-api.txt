@@ -79,6 +79,20 @@ recordOf: dist/read.d.ts#recordOf
 textOf: dist/read.d.ts#textOf
 timeOf: dist/read.d.ts#timeOf
 
+## ./schema (dist/schema.d.ts): names
+
+ANNOTATION_KEYWORDS: dist/schema.d.ts#ANNOTATION_KEYWORDS
+JsonSchema: dist/schema.d.ts#JsonSchema
+SUPPORTED_KEYWORDS: dist/schema.d.ts#SUPPORTED_KEYWORDS
+SchemaChecker: dist/schema.d.ts#SchemaChecker
+SchemaError: dist/schema.d.ts#SchemaError
+SchemaOptions: dist/schema.d.ts#SchemaOptions
+SchemaProblem: dist/schema.d.ts#SchemaProblem
+UNSUPPORTED_KEYWORDS: dist/schema.d.ts#UNSUPPORTED_KEYWORDS
+pointerText: dist/schema.d.ts#pointerText
+schemaChecker: dist/schema.d.ts#schemaChecker
+schemaDecoder: dist/schema.d.ts#schemaDecoder
+
 ## Declarations
 
 ### dist/index.d.ts#Err
@@ -309,3 +323,47 @@ export declare function textOf(value: unknown, key: string): string | undefined;
 
 ### dist/read.d.ts#timeOf
 export declare function timeOf(value: unknown, key: string): number | undefined;
+
+### dist/schema.d.ts#ANNOTATION_KEYWORDS
+export declare const ANNOTATION_KEYWORDS: readonly string[];
+
+### dist/schema.d.ts#JsonSchema
+export type JsonSchema = boolean | Fields;
+
+### dist/schema.d.ts#SUPPORTED_KEYWORDS
+export declare const SUPPORTED_KEYWORDS: readonly string[];
+
+### dist/schema.d.ts#SchemaChecker
+export type SchemaChecker<T = unknown> = (value: unknown) => Result<T, readonly SchemaError[]>;
+
+### dist/schema.d.ts#SchemaError
+export interface SchemaError extends DecodeError {
+    readonly pointer: string;
+    readonly keyword: string;
+    readonly schemaPointer: string;
+}
+
+### dist/schema.d.ts#SchemaOptions
+export interface SchemaOptions {
+    readonly schemas?: Readonly<Record<string, unknown>>;
+}
+
+### dist/schema.d.ts#SchemaProblem
+export interface SchemaProblem {
+    readonly document: string;
+    readonly pointer: string;
+    readonly keyword: string;
+    readonly problem: string;
+}
+
+### dist/schema.d.ts#UNSUPPORTED_KEYWORDS
+export declare const UNSUPPORTED_KEYWORDS: Readonly<Record<string, string>>;
+
+### dist/schema.d.ts#pointerText
+export declare function pointerText(path: Path): string;
+
+### dist/schema.d.ts#schemaChecker
+export declare function schemaChecker<T = unknown>(schema: unknown, options?: SchemaOptions): Result<SchemaChecker<T>, readonly SchemaProblem[]>;
+
+### dist/schema.d.ts#schemaDecoder
+export declare function schemaDecoder<T>(checker: SchemaChecker<T>): Decoder<T>;
