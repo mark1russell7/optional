@@ -2,6 +2,12 @@
 
 This file lists the changes of each version of `@mark1russell7/optional`. The versions follow Semantic Versioning.
 
+## 1.7.0
+
+### Minor Changes
+
+- 54a1fd5: The new entry `@mark1russell7/optional/schema` checks a value against a JSON Schema of draft 2020-12. A bad value gives one error for each bad field, with its JSON Pointer. The checker reads the schema as data, so it operates under a content security policy with no `unsafe-eval`.
+
 ## 1.6.0
 
 ### Minor Changes
