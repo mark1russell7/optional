@@ -141,4 +141,31 @@ export declare function decodeFields<S extends Shape>(shape: S, options?: Fields
 }>;
 /** This function gives the text of a path for a message, for example `$.items[0].id`. A key that is not a name goes in brackets. */
 export declare function pathText(path: Path): string;
+/**
+ * This function gives the steps of a JSON Pointer (RFC 6901): the reference tokens with the escapes undone. The escape
+ * `~1` is a `/` and the escape `~0` is a `~`. The empty pointer gives no step: it names the whole document.
+ *
+ * A text that is not a pointer gives `undefined`. Three cases exist. The text does not start with `/`. A `~` has no `0`
+ * or `1` after it. The value is not a string. For example, `/a~1b/m~0n` gives `["a/b", "m~n"]`.
+ */
+export declare function parsePointer(pointer: unknown): readonly string[] | undefined;
+/**
+ * This function gives the JSON Pointer of a path (RFC 6901). It escapes `~` as `~0` and `/` as `~1` in each key, and it
+ * writes an index as its digits. An empty path gives the empty pointer. `parsePointer` reads the text back to the keys.
+ */
+export declare function formatPointer(path: Path): string;
+/**
+ * This function reads one step of a JSON Pointer from a value. A record gives its own field with that key. An array gives
+ * the item at an index of decimal digits with no leading zero, for example `0` or `12`. The step `-` names the end of an
+ * array, so it gives `undefined`. A missing key or index, a field of the prototype and a value that is not a record or
+ * an array also give `undefined`.
+ */
+export declare function readStep(value: unknown, step: string): unknown;
+/**
+ * This function reads the value that a JSON Pointer (RFC 6901) names in a document, for example a parsed JSON text. The
+ * empty pointer gives the document. A missing value gives `undefined`, and so does a text that is not a pointer
+ * (`parsePointer`). A value of `null` in the document gives `null`. This function does not throw, and it does not read a
+ * field of the prototype, for example `/__proto__` or `/constructor`.
+ */
+export declare function readPointer(document: unknown, pointer: unknown): unknown;
 //# sourceMappingURL=read.d.ts.map

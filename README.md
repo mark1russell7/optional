@@ -74,6 +74,8 @@ The entry `@mark1russell7/optional/read` reads unknown values, for example the v
 | `decodeArray(item)`, `decodeFields(shape)`, `decodeOptional(decoder)` | Decoders of an array, of a record and of an optional value |
 | `decodeFields(shape, { unknown: "refuse" })` | A decoder of a record that refuses each field that `shape` does not name. A misspelled key of a file gives an error. |
 | `decodeOneOf(values, expected)` | A decoder of a text that is one of `values`, for example the ids of a table |
+| `readPointer(document, pointer)` | The value that a JSON Pointer (RFC 6901) names, for example `/items/0/id`, or `undefined`. The escapes `~0` and `~1` work. It reads only own fields. |
+| `parsePointer(pointer)`, `formatPointer(path)`, `readStep(value, step)` | The steps of a pointer with the escapes undone, the pointer of a path, and one step of a read. A bad pointer gives `undefined`. |
 | `DecodeError`, `pathText(path)`, `kindOf(value)` | The error: the path as keys and indexes, the expected value and the kind of the found value. It does not hold the value. |
 
 ```ts
