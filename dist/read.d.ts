@@ -141,4 +141,62 @@ export declare function decodeFields<S extends Shape>(shape: S, options?: Fields
 }>;
 /** This function gives the text of a path for a message, for example `$.items[0].id`. A key that is not a name goes in brackets. */
 export declare function pathText(path: Path): string;
+/**
+ * This function makes the error of a bad field: its path, the expected value and the kind of the found value. The
+ * error does not hold the value. A decoder that examines a rule between fields gives its error with this function.
+ */
+export declare function decodeError(path: Path, expected: string, value: unknown): DecodeError;
+/**
+ * This function makes a decoder of a text that agrees with `pattern`. The pattern has the form of the keyword
+ * `pattern` of JSON Schema: a regular expression of ECMA-262 with the flag `u`. As in JSON Schema, the pattern is not
+ * anchored: use `^` and `$` to examine the full text. The decoder does not change the text. A bad pattern throws a
+ * `SyntaxError` when the decoder is made, not when it decodes.
+ */
+export declare function decodePattern(pattern: string, expected: string): Decoder<string>;
+/**
+ * This function makes a decoder of a field that can be absent. Only `undefined` is absent and gives `undefined`. The
+ * value `null` goes to `decoder`, which can refuse it. Thus an absent field has one form. `decodeOptional` also reads
+ * `null` as absent.
+ */
+export declare function decodeAbsentOr<T>(decoder: Decoder<T>): Decoder<T | undefined>;
+/**
+ * This function makes a decoder of a list with one item or more, and no two items with the same key. Each item goes to
+ * `item`, and `keyOf` gives the key of a decoded item. An empty list gives an error with the name `expected`. The
+ * second item with a key gives an error with its index in the path.
+ */
+export declare function decodeUniqueList<T>(item: Decoder<T>, expected: string, keyOf: (item: T) => string | number): Decoder<readonly T[]>;
+/** A value of JSON: `null`, a boolean, a finite number, a text, a list or a record of such values. */
+export type JsonValue = null | boolean | number | string | readonly JsonValue[] | {
+    readonly [key: string]: JsonValue;
+};
+/** The options of `jsonDecoder`. */
+export interface JsonOptions {
+    /**
+     * The most levels of lists and records. The default is `DEFAULT_JSON_DEPTH`. A deeper value gives an error at the
+     * first list or record below the limit. The limit also stops a value with a cycle.
+     */
+    readonly maxDepth?: number;
+}
+/** The default limit of the levels of lists and records of `jsonDecoder`: 64. */
+export declare const DEFAULT_JSON_DEPTH: number;
+/**
+ * This function makes a decoder of a JSON value. The decoder gives the value as it is, or the path of its first node
+ * that `JSON.stringify` does not write back as the same value:
+ *
+ * - a number that is not finite, a text or a key with a lone surrogate
+ * - `undefined`, a function, a symbol, a `bigint`, a hole of a list, and an object that is not a list or a plain object
+ * - a list or a record below `maxDepth` levels of lists and records
+ *
+ * The decoder reads only own keys that are texts. It does not copy the value.
+ */
+export declare function jsonDecoder(options?: JsonOptions): Decoder<JsonValue>;
+/** This decoder gives a JSON value of `DEFAULT_JSON_DEPTH` levels or less (`jsonDecoder`). */
+export declare const decodeJson: Decoder<JsonValue>;
+/**
+ * The keys that code which writes a record by name must not use. A write of `__proto__` changes the prototype of a
+ * record. Each record gets `constructor` from its prototype, and each function has a `prototype`.
+ */
+export declare const UNSAFE_KEYS: readonly string[];
+/** This function tells if a value is one of `UNSAFE_KEYS`. A value that is not a text gives `false`. */
+export declare function isUnsafeKey(value: unknown): boolean;
 //# sourceMappingURL=read.d.ts.map

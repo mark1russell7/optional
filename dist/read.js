@@ -292,4 +292,108 @@ export function pathText(path) {
         return IDENTIFIER.test(part) ? `${text}.${part}` : `${text}[${JSON.stringify(part)}]`;
     }, "$");
 }
+/**
+ * This function makes the error of a bad field: its path, the expected value and the kind of the found value. The
+ * error does not hold the value. A decoder that examines a rule between fields gives its error with this function.
+ */
+export function decodeError(path, expected, value) {
+    return { path, expected, found: kindOf(value) };
+}
+/**
+ * This function makes a decoder of a text that agrees with `pattern`. The pattern has the form of the keyword
+ * `pattern` of JSON Schema: a regular expression of ECMA-262 with the flag `u`. As in JSON Schema, the pattern is not
+ * anchored: use `^` and `$` to examine the full text. The decoder does not change the text. A bad pattern throws a
+ * `SyntaxError` when the decoder is made, not when it decodes.
+ */
+export function decodePattern(pattern, expected) {
+    const test = new RegExp(pattern, "u");
+    return (value) => (typeof value === "string" && test.test(value) ? ok(value) : err(decodeError([], expected, value)));
+}
+/**
+ * This function makes a decoder of a field that can be absent. Only `undefined` is absent and gives `undefined`. The
+ * value `null` goes to `decoder`, which can refuse it. Thus an absent field has one form. `decodeOptional` also reads
+ * `null` as absent.
+ */
+export function decodeAbsentOr(decoder) {
+    return (value) => (value === undefined ? ok(undefined) : decoder(value));
+}
+/**
+ * This function makes a decoder of a list with one item or more, and no two items with the same key. Each item goes to
+ * `item`, and `keyOf` gives the key of a decoded item. An empty list gives an error with the name `expected`. The
+ * second item with a key gives an error with its index in the path.
+ */
+export function decodeUniqueList(item, expected, keyOf) {
+    const list = decodeArray(item);
+    return (value) => {
+        const items = list(value);
+        if (items.tag === "err")
+            return items;
+        if (items.value.length === 0)
+            return err(decodeError([], expected, value));
+        const seen = new Set();
+        for (const [index, entry] of items.value.entries()) {
+            const key = keyOf(entry);
+            if (seen.has(key))
+                return err(decodeError([index], "an item that the list has one time", entry));
+            seen.add(key);
+        }
+        return items;
+    };
+}
+/** The default limit of the levels of lists and records of `jsonDecoder`: 64. */
+export const DEFAULT_JSON_DEPTH = 64;
+// This function finds the first node of a value that is not a JSON value. `path` is the path of `value`, and `depth` is
+// the count of the lists and the records around it. The function changes `path` only during its own call.
+function jsonProblem(value, path, depth, maxDepth) {
+    if (value === null || typeof value === "boolean")
+        return undefined;
+    if (typeof value === "string")
+        return value.isWellFormed() ? undefined : decodeError([...path], "a text with no lone surrogate", value);
+    if (typeof value === "number")
+        return Number.isFinite(value) ? undefined : decodeError([...path], "a finite number", value);
+    if (!Array.isArray(value) && !isPlainObject(value))
+        return decodeError([...path], "a JSON value", value);
+    if (depth >= maxDepth)
+        return decodeError([...path], `${maxDepth} levels or less of lists and records`, value);
+    // A list gives each index, also the index of a hole. A record gives its own keys. The cast reads the two in the same way.
+    const fields = value;
+    const keys = Array.isArray(value) ? Array.from(value.keys()) : Object.keys(fields);
+    for (const key of keys) {
+        path.push(key);
+        const bad = typeof key === "string" && !key.isWellFormed() ? decodeError([...path], "a key with no lone surrogate", key) : jsonProblem(fields[key], path, depth + 1, maxDepth);
+        path.pop();
+        if (bad !== undefined)
+            return bad;
+    }
+    return undefined;
+}
+/**
+ * This function makes a decoder of a JSON value. The decoder gives the value as it is, or the path of its first node
+ * that `JSON.stringify` does not write back as the same value:
+ *
+ * - a number that is not finite, a text or a key with a lone surrogate
+ * - `undefined`, a function, a symbol, a `bigint`, a hole of a list, and an object that is not a list or a plain object
+ * - a list or a record below `maxDepth` levels of lists and records
+ *
+ * The decoder reads only own keys that are texts. It does not copy the value.
+ */
+export function jsonDecoder(options = {}) {
+    const maxDepth = options.maxDepth ?? DEFAULT_JSON_DEPTH;
+    return (value) => {
+        const bad = jsonProblem(value, [], 0, maxDepth);
+        return bad === undefined ? ok(value) : err(bad);
+    };
+}
+/** This decoder gives a JSON value of `DEFAULT_JSON_DEPTH` levels or less (`jsonDecoder`). */
+export const decodeJson = jsonDecoder();
+/**
+ * The keys that code which writes a record by name must not use. A write of `__proto__` changes the prototype of a
+ * record. Each record gets `constructor` from its prototype, and each function has a `prototype`.
+ */
+export const UNSAFE_KEYS = Object.freeze(["__proto__", "constructor", "prototype"]);
+const UNSAFE_KEY_SET = new Set(UNSAFE_KEYS);
+/** This function tells if a value is one of `UNSAFE_KEYS`. A value that is not a text gives `false`. */
+export function isUnsafeKey(value) {
+    return typeof value === "string" && UNSAFE_KEY_SET.has(value);
+}
 //# sourceMappingURL=read.js.map
