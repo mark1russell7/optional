@@ -2,6 +2,13 @@
 
 This file lists the changes of each version of `@mark1russell7/optional`. The versions follow Semantic Versioning.
 
+## 1.9.0
+
+### Minor Changes
+
+- dc94127: The entry `@mark1russell7/optional/schema` gets `checkSchema(schema, value, options)`: the check of one value in one call. Its parameters and its result are data. The new type `SchemaRefusal` tells a bad schema from a bad value.
+- a76a68e: The entry `@mark1russell7/optional/read` gets a reader of JSON Pointers (RFC 6901): `readPointer`, `parsePointer`, `formatPointer` and `readStep`. The reader works with the escapes `~0` and `~1`, reads only own fields, and gives `undefined` for a value that is not there.
+
 ## 1.8.0
 
 ### Minor Changes
