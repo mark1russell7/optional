@@ -4,6 +4,7 @@ import { err, ok } from "./index.ts";
 import {
   DEFAULT_JSON_DEPTH,
   UNSAFE_KEYS,
+  checkFields,
   decodeAbsentOr,
   decodeError,
   decodeJson,
@@ -29,6 +30,53 @@ describe("decodeError", () => {
     expect(decodeError(["a", 0], "a text", 4)).toEqual({ path: ["a", 0], expected: "a text", found: "number" });
     expect(decodeError([], "a record", null)).toEqual({ path: [], expected: "a record", found: "null" });
     expect(Object.keys(decodeError([], "x", "secret"))).toEqual(["path", "expected", "found"]);
+  });
+});
+
+describe("checkFields", () => {
+  const shape = { id: decodeText, size: decodeNumber, note: decodeAbsentOr(decodeText) };
+
+  it("gives one error for each bad field, in the order of the shape", () => {
+    expect(checkFields(shape)({ note: 1, size: "4" })).toEqual(
+      err([
+        { path: ["id"], expected: "text", found: "undefined" },
+        { path: ["size"], expected: "number", found: "string" },
+        { path: ["note"], expected: "text", found: "number" },
+      ]),
+    );
+  });
+
+  it("gives the record of a good value, and ignores the other fields", () => {
+    expect(checkFields(shape)({ id: "a", size: 4, other: true })).toEqual(ok({ id: "a", size: 4, note: undefined }));
+  });
+
+  it("gives an error for each other field after the bad fields with the option unknown: refuse", () => {
+    const expected = "one of the fields id, size, note";
+    expect(checkFields(shape, { unknown: "refuse" })({ x: 1, id: 2, size: 4, y: null })).toEqual(
+      err([
+        { path: ["id"], expected: "text", found: "number" },
+        { path: ["x"], expected, found: "number" },
+        { path: ["y"], expected, found: "null" },
+      ]),
+    );
+  });
+
+  it("gives one error for a value that is not a record", () => {
+    expect(checkFields(shape)([])).toEqual(err([{ path: [], expected: "record", found: "array" }]));
+  });
+
+  it("agrees with decodeFields on each value: the same record, or the same first error", () => {
+    const field = fc.constantFrom<unknown>("a", "", 1, null, true, []);
+    const value = fc.oneof(fc.record({ id: field, size: field, note: field, other: field }, { requiredKeys: [] }), fc.jsonValue({ maxDepth: 1 }));
+    fc.assert(
+      fc.property(value, fc.constantFrom("ignore" as const, "refuse" as const), (input, unknown) => {
+        const all = checkFields(shape, { unknown })(input);
+        const first = decodeFields(shape, { unknown })(input);
+        expect(first).toEqual(all.tag === "ok" ? all : err(all.error[0]));
+        if (all.tag === "err") expect(new Set(all.error.map((error) => JSON.stringify(error.path))).size).toBe(all.error.length);
+      }),
+      { seed: SEED, numRuns: 500 },
+    );
   });
 });
 

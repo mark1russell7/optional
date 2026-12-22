@@ -42,6 +42,7 @@ unwrap: dist/index.d.ts#unwrap
 DEFAULT_JSON_DEPTH: dist/read.d.ts#DEFAULT_JSON_DEPTH
 DecodeError: dist/read.d.ts#DecodeError
 Decoded: dist/read.d.ts#Decoded
+DecodedFields: dist/read.d.ts#DecodedFields
 Decoder: dist/read.d.ts#Decoder
 Fields: dist/read.d.ts#Fields
 FieldsOptions: dist/read.d.ts#FieldsOptions
@@ -54,6 +55,7 @@ UNSAFE_KEYS: dist/read.d.ts#UNSAFE_KEYS
 ValueKind: dist/read.d.ts#ValueKind
 arrayOf: dist/read.d.ts#arrayOf
 booleanOf: dist/read.d.ts#booleanOf
+checkFields: dist/read.d.ts#checkFields
 decodeAbsentOr: dist/read.d.ts#decodeAbsentOr
 decodeArray: dist/read.d.ts#decodeArray
 decodeBoolean: dist/read.d.ts#decodeBoolean
@@ -229,6 +231,11 @@ export interface DecodeError {
 ### dist/read.d.ts#Decoded
 export type Decoded<D> = D extends Decoder<infer T> ? T : never;
 
+### dist/read.d.ts#DecodedFields
+export type DecodedFields<S extends Shape> = {
+    readonly [K in keyof S]: Decoded<S[K]>;
+};
+
 ### dist/read.d.ts#Decoder
 export type Decoder<T> = (value: unknown) => Result<T, DecodeError>;
 
@@ -271,6 +278,9 @@ export declare function arrayOf<T>(value: unknown, key: string, item: Reader<T>)
 ### dist/read.d.ts#booleanOf
 export declare function booleanOf(value: unknown, key: string): boolean | undefined;
 
+### dist/read.d.ts#checkFields
+export declare function checkFields<S extends Shape>(shape: S, options?: FieldsOptions): (value: unknown) => Result<DecodedFields<S>, readonly DecodeError[]>;
+
 ### dist/read.d.ts#decodeAbsentOr
 export declare function decodeAbsentOr<T>(decoder: Decoder<T>): Decoder<T | undefined>;
 
@@ -284,9 +294,7 @@ export declare const decodeBoolean: Decoder<boolean>;
 export declare function decodeError(path: Path, expected: string, value: unknown): DecodeError;
 
 ### dist/read.d.ts#decodeFields
-export declare function decodeFields<S extends Shape>(shape: S, options?: FieldsOptions): Decoder<{
-    readonly [K in keyof S]: Decoded<S[K]>;
-}>;
+export declare function decodeFields<S extends Shape>(shape: S, options?: FieldsOptions): Decoder<DecodedFields<S>>;
 
 ### dist/read.d.ts#decodeHttpTime
 export declare const decodeHttpTime: Decoder<number>;
