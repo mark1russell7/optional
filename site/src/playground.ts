@@ -1,5 +1,5 @@
 // The pipeline playground: the controls of the builder, and the track that shows the value after each step.
-import { byId, copyText, h } from "@mark1russell7/site-pages/chrome";
+import { byId, copyText, h, rovingIndex } from "@mark1russell7/site-pages/chrome";
 import {
   code,
   ENDS,
@@ -69,13 +69,11 @@ function radios<T extends { readonly id: string; readonly label: string }>(
   });
   container.replaceChildren(...buttons);
   container.addEventListener("keydown", (event) => {
-    const step = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[event.key];
-    if (step === undefined) return;
+    const next = rovingIndex(event.key, items.findIndex((item) => item.id === current()), items.length);
+    if (next === undefined) return;
     event.preventDefault();
-    const index = items.findIndex((item) => item.id === current());
-    const next = items[(index + step + items.length) % items.length]!;
-    choose(next.id);
-    buttons.find((b) => b.dataset["id"] === next.id)?.focus();
+    choose(items[next]!.id);
+    buttons[next]!.focus();
   });
   return () => {
     for (const button of buttons) {

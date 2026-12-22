@@ -33,6 +33,17 @@ check("a read that throws stops the pipeline", await until(() => $("#result")?.d
 click('#starts [data-id="try"]');
 check("the start try changes the exception into none", await until(() => states()[0] === "none" && result() === "0"), `${states().join()} ${result()}`);
 
+// The arrow keys move the choice and the focus. The choice goes around at each end.
+const press = (target: string, key: string) => $(target)?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+const starts = $$("#starts [data-id]").map((button) => button.dataset["id"]);
+const start = () => $('#starts [aria-checked="true"]')?.dataset["id"];
+click(`#starts [data-id="${starts[0]}"]`);
+press("#starts", "ArrowLeft");
+check("the left arrow goes from the first start to the last", start() === starts.at(-1) && (document.activeElement as HTMLElement | null)?.dataset["id"] === start(), start());
+press("#starts", "ArrowRight");
+check("the right arrow goes back to the first start", start() === starts[0] && $$('#starts [tabindex="0"]').length === 1, start());
+click('#starts [data-id="try"]');
+
 const before = states().length;
 click('#palette [data-add="inc"]');
 check("a new step adds a station", await until(() => states().length === before + 1), `${before} -> ${states().length}`);
