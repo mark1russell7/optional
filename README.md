@@ -104,6 +104,8 @@ The entry `@mark1russell7/optional/schema` checks a value against a JSON Schema 
 
 | Export | What it does |
 |---|---|
+| `checkSchema(schema, value, options?)` | A `Result` in one call: the value, or a `SchemaRefusal`. Its parameters and its result are data. It reads the schema at each call. |
+| `SchemaRefusal` | The reason of the refusal: `{ tag: "schema", problems }` for a bad schema, `{ tag: "value", errors }` for a bad value |
 | `schemaChecker(schema, options?)` | A `Result`: a checker, or the problems of the schema. Each problem has its document, JSON Pointer, keyword and words. |
 | `SchemaChecker<T>` | A checker: the value, or a list of `SchemaError`. `T` is a statement of the caller, not a proof. |
 | `SchemaError` | A `DecodeError` of the entry `/read`, with three more fields: `pointer`, `keyword` and `schemaPointer` |

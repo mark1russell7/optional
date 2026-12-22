@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { decodeFields, decodeText } from "./read.ts";
 import {
   ANNOTATION_KEYWORDS,
+  checkSchema,
   pointerText,
   schemaChecker,
   schemaDecoder,
@@ -205,6 +206,45 @@ describe("schemaDecoder", () => {
     const decode = decodeFields({ name: decodeText, size: schemaDecoder(checkerOf<number>({ type: "integer", minimum: 0 })) });
     expect(decode({ name: "a", size: 2 })).toEqual({ tag: "ok", value: { name: "a", size: 2 } });
     expect(decode({ name: "a", size: -1 })).toEqual({ tag: "err", error: { path: ["size"], expected: "a number of 0 or more", found: "number" } });
+  });
+});
+
+describe("checkSchema", () => {
+  const schema = { type: "object", required: ["id"], properties: { size: { minimum: 0 } } };
+
+  it("gives the same value when the schema accepts it", () => {
+    const value = { id: "a", size: 2 };
+    const result = checkSchema(schema, value);
+    expect(result).toEqual({ tag: "ok", value });
+    expect(result.tag === "ok" && result.value).toBe(value);
+  });
+
+  it("gives each error of a value that the schema refuses", () => {
+    const value = { size: -1 };
+    const errors = errorsOf(schema, value);
+    expect(errors).toHaveLength(2);
+    expect(checkSchema(schema, value)).toEqual({ tag: "err", error: { tag: "value", errors } });
+  });
+
+  it("gives each problem of a bad schema, and does not read the value", () => {
+    const bad = { type: "text", minimum: "0" };
+    const value = new Proxy({}, { ownKeys: () => { throw new Error("the function read the value"); } });
+    expect(checkSchema(bad, value)).toEqual({ tag: "err", error: { tag: "schema", problems: problemsOf(bad) } });
+    expect(problemsOf(bad)).toHaveLength(2);
+  });
+
+  it("reads the documents of the option schemas", () => {
+    const schemas = { "https://example.com/id": { type: "string" } };
+    const refers = { $ref: "https://example.com/id" };
+    expect(checkSchema(refers, "a", { schemas })).toEqual({ tag: "ok", value: "a" });
+    expect(checkSchema(refers, 1, { schemas })).toMatchObject({ error: { tag: "value", errors: [{ keyword: "type", pointer: "" }] } });
+    expect(checkSchema(refers, "a")).toMatchObject({ error: { tag: "schema", problems: [{ keyword: "$ref" }] } });
+  });
+
+  it("gives a result that JSON holds", () => {
+    for (const result of [checkSchema(schema, { id: 1 }), checkSchema(schema, {}), checkSchema({ type: 1 }, {})]) {
+      expect(JSON.parse(JSON.stringify(result))).toEqual(result);
+    }
   });
 });
 

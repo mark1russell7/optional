@@ -99,7 +99,9 @@ SchemaChecker: dist/schema.d.ts#SchemaChecker
 SchemaError: dist/schema.d.ts#SchemaError
 SchemaOptions: dist/schema.d.ts#SchemaOptions
 SchemaProblem: dist/schema.d.ts#SchemaProblem
+SchemaRefusal: dist/schema.d.ts#SchemaRefusal
 UNSUPPORTED_KEYWORDS: dist/schema.d.ts#UNSUPPORTED_KEYWORDS
+checkSchema: dist/schema.d.ts#checkSchema
 pointerText: dist/schema.d.ts#pointerText
 schemaChecker: dist/schema.d.ts#schemaChecker
 schemaDecoder: dist/schema.d.ts#schemaDecoder
@@ -404,8 +406,20 @@ export interface SchemaProblem {
     readonly problem: string;
 }
 
+### dist/schema.d.ts#SchemaRefusal
+export type SchemaRefusal = {
+    readonly tag: "schema";
+    readonly problems: readonly SchemaProblem[];
+} | {
+    readonly tag: "value";
+    readonly errors: readonly SchemaError[];
+};
+
 ### dist/schema.d.ts#UNSUPPORTED_KEYWORDS
 export declare const UNSUPPORTED_KEYWORDS: Readonly<Record<string, string>>;
+
+### dist/schema.d.ts#checkSchema
+export declare function checkSchema(schema: unknown, value: unknown, options?: SchemaOptions): Result<unknown, SchemaRefusal>;
 
 ### dist/schema.d.ts#pointerText
 export declare function pointerText(path: Path): string;

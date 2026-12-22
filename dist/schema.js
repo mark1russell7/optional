@@ -924,4 +924,21 @@ export function schemaDecoder(checker) {
         return err({ path: first?.path ?? [], expected: first?.expected ?? "a value that the schema accepts", found: first?.found ?? kindOf(value) });
     };
 }
+/**
+ * This function checks one value against a schema of draft 2020-12, in one call. Its parameters and its result are data,
+ * so a remote caller can use it. It reads the schema at each call: for many values, make one checker with
+ * `schemaChecker`.
+ *
+ * @param schema - The schema: a record of keywords or a boolean, as for `schemaChecker`.
+ * @param value - The value to check. The result holds the same value, with no copy.
+ * @param options - The documents that a `$ref` refers to.
+ * @returns The value, or the reason of the refusal: each problem of the schema, or each error of the value.
+ */
+export function checkSchema(schema, value, options = {}) {
+    const checker = schemaChecker(schema, options);
+    if (checker.tag === "err")
+        return err({ tag: "schema", problems: checker.error });
+    const result = checker.value(value);
+    return result.tag === "ok" ? result : err({ tag: "value", errors: result.error });
+}
 //# sourceMappingURL=schema.js.map
