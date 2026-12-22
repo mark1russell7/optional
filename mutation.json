@@ -1,0 +1,9 @@
+{
+  "packages": {
+    "optional": {
+      "dir": ".",
+      "mutate": ["src/**/*.ts", "!src/**/*.test.ts"],
+      "vitestConfig": "vitest.mutation.config.ts"
+    }
+  }
+}
