@@ -77,6 +77,12 @@ The entry `@mark1russell7/optional/read` reads unknown values, for example the v
 | `readPointer(document, pointer)` | The value that a JSON Pointer (RFC 6901) names, for example `/items/0/id`, or `undefined`. The escapes `~0` and `~1` work. It reads only own fields. |
 | `parsePointer(pointer)`, `formatPointer(path)`, `readStep(value, step)` | The steps of a pointer with the escapes undone, the pointer of a path, and one step of a read. A bad pointer gives `undefined`. |
 | `DecodeError`, `pathText(path)`, `kindOf(value)` | The error: the path as keys and indexes, the expected value and the kind of the found value. It does not hold the value. |
+| `decodeError(path, expected, value)` | The error of a bad field, for a decoder that examines a rule between fields |
+| `decodePattern(pattern, expected)` | A decoder of a text that agrees with a pattern of JSON Schema (flag `u`, not anchored). It does not change the text. |
+| `decodeAbsentOr(decoder)` | A decoder of a field that can be absent. Only `undefined` is absent: `null` goes to `decoder`. |
+| `decodeUniqueList(item, expected, keyOf)` | A decoder of a list with one item or more and no two items with the same key |
+| `decodeJson`, `jsonDecoder({ maxDepth })`, `JsonValue` | A decoder of a JSON value: finite numbers, no lone surrogate, only lists and plain objects, `DEFAULT_JSON_DEPTH` (64) levels or less |
+| `isUnsafeKey(value)`, `UNSAFE_KEYS` | `true` for `__proto__`, `constructor` and `prototype`, the keys that code which writes a record by name must not use |
 
 ```ts
 import { decodeArray, decodeFields, decodeText, decodeTime, pathText, textOf } from "@mark1russell7/optional/read";
@@ -100,6 +106,8 @@ The entry `@mark1russell7/optional/schema` checks a value against a JSON Schema 
 
 | Export | What it does |
 |---|---|
+| `checkSchema(schema, value, options?)` | A `Result` in one call: the value, or a `SchemaRefusal`. Its parameters and its result are data. It reads the schema at each call. |
+| `SchemaRefusal` | The reason of the refusal: `{ tag: "schema", problems }` for a bad schema, `{ tag: "value", errors }` for a bad value |
 | `schemaChecker(schema, options?)` | A `Result`: a checker, or the problems of the schema. Each problem has its document, JSON Pointer, keyword and words. |
 | `SchemaChecker<T>` | A checker: the value, or a list of `SchemaError`. `T` is a statement of the caller, not a proof. |
 | `SchemaError` | A `DecodeError` of the entry `/read`, with three more fields: `pointer`, `keyword` and `schemaPointer` |

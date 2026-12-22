@@ -32,7 +32,18 @@ export interface SchemaProblem {
     /** The problem, in words. */
     readonly problem: string;
 }
-/** The options of `schemaChecker`. */
+/**
+ * The reason that `checkSchema` gives no value. The tag `schema` is a fault of the schema: the function did not read the
+ * value. The tag `value` is a value that the schema refuses.
+ */
+export type SchemaRefusal = {
+    readonly tag: "schema";
+    readonly problems: readonly SchemaProblem[];
+} | {
+    readonly tag: "value";
+    readonly errors: readonly SchemaError[];
+};
+/** The options of `schemaChecker` and `checkSchema`. */
 export interface SchemaOptions {
     /**
      * More schema documents, each at its address. A `$ref` of the schema can refer to them. The checker does not fetch a
@@ -84,4 +95,15 @@ export declare function schemaChecker<T = unknown>(schema: unknown, options?: Sc
  * as a `DecodeError`. Thus the checker goes where a decoder goes, for example in the shape of `decodeFields`.
  */
 export declare function schemaDecoder<T>(checker: SchemaChecker<T>): Decoder<T>;
+/**
+ * This function checks one value against a schema of draft 2020-12, in one call. Its parameters and its result are data,
+ * so a remote caller can use it. It reads the schema at each call: for many values, make one checker with
+ * `schemaChecker`.
+ *
+ * @param schema - The schema: a record of keywords or a boolean, as for `schemaChecker`.
+ * @param value - The value to check. The result holds the same value, with no copy.
+ * @param options - The documents that a `$ref` refers to.
+ * @returns The value, or the reason of the refusal: each problem of the schema, or each error of the value.
+ */
+export declare function checkSchema(schema: unknown, value: unknown, options?: SchemaOptions): Result<unknown, SchemaRefusal>;
 //# sourceMappingURL=schema.d.ts.map

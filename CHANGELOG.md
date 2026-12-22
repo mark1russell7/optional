@@ -2,6 +2,12 @@
 
 This file lists the changes of each version of `@mark1russell7/optional`. The versions follow Semantic Versioning.
 
+## 1.8.0
+
+### Minor Changes
+
+- 4164677: The entry `@mark1russell7/optional/read` gets more decoders: `decodeError`, `decodePattern`, `decodeAbsentOr`, `decodeUniqueList`, `decodeJson` and `jsonDecoder` with a depth limit, and the unsafe-key check `isUnsafeKey` with `UNSAFE_KEYS`.
+
 ## 1.7.0
 
 ### Minor Changes

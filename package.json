@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package",
   "name": "@mark1russell7/optional",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "The Optional and the Result of the family: a value that is present (some) or absent (none), and a value (ok) or an error (err).",
   "license": "MIT",
   "repository": {
@@ -9,7 +9,7 @@
     "url": "git+https://github.com/mark1russell7/optional.git"
   },
   "type": "module",
-  "packageManager": "pnpm@12.25.1",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
     "node": ">=22.12"
   },

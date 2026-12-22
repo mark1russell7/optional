@@ -39,33 +39,44 @@ unwrap: dist/index.d.ts#unwrap
 
 ## ./read (dist/read.d.ts): names
 
+DEFAULT_JSON_DEPTH: dist/read.d.ts#DEFAULT_JSON_DEPTH
 DecodeError: dist/read.d.ts#DecodeError
 Decoded: dist/read.d.ts#Decoded
 Decoder: dist/read.d.ts#Decoder
 Fields: dist/read.d.ts#Fields
 FieldsOptions: dist/read.d.ts#FieldsOptions
+JsonOptions: dist/read.d.ts#JsonOptions
+JsonValue: dist/read.d.ts#JsonValue
 Path: dist/read.d.ts#Path
 Reader: dist/read.d.ts#Reader
 Shape: dist/read.d.ts#Shape
+UNSAFE_KEYS: dist/read.d.ts#UNSAFE_KEYS
 ValueKind: dist/read.d.ts#ValueKind
 arrayOf: dist/read.d.ts#arrayOf
 booleanOf: dist/read.d.ts#booleanOf
+decodeAbsentOr: dist/read.d.ts#decodeAbsentOr
 decodeArray: dist/read.d.ts#decodeArray
 decodeBoolean: dist/read.d.ts#decodeBoolean
+decodeError: dist/read.d.ts#decodeError
 decodeFields: dist/read.d.ts#decodeFields
 decodeHttpTime: dist/read.d.ts#decodeHttpTime
+decodeJson: dist/read.d.ts#decodeJson
 decodeNumber: dist/read.d.ts#decodeNumber
 decodeOneOf: dist/read.d.ts#decodeOneOf
 decodeOptional: dist/read.d.ts#decodeOptional
+decodePattern: dist/read.d.ts#decodePattern
 decodeRecord: dist/read.d.ts#decodeRecord
 decodeText: dist/read.d.ts#decodeText
 decodeTime: dist/read.d.ts#decodeTime
+decodeUniqueList: dist/read.d.ts#decodeUniqueList
 decoderOf: dist/read.d.ts#decoderOf
 fieldOf: dist/read.d.ts#fieldOf
 formatPointer: dist/read.d.ts#formatPointer
 httpTimeOf: dist/read.d.ts#httpTimeOf
 isPlainObject: dist/read.d.ts#isPlainObject
 isRecord: dist/read.d.ts#isRecord
+isUnsafeKey: dist/read.d.ts#isUnsafeKey
+jsonDecoder: dist/read.d.ts#jsonDecoder
 kindOf: dist/read.d.ts#kindOf
 numberOf: dist/read.d.ts#numberOf
 parsePointer: dist/read.d.ts#parsePointer
@@ -92,7 +103,9 @@ SchemaChecker: dist/schema.d.ts#SchemaChecker
 SchemaError: dist/schema.d.ts#SchemaError
 SchemaOptions: dist/schema.d.ts#SchemaOptions
 SchemaProblem: dist/schema.d.ts#SchemaProblem
+SchemaRefusal: dist/schema.d.ts#SchemaRefusal
 UNSUPPORTED_KEYWORDS: dist/schema.d.ts#UNSUPPORTED_KEYWORDS
+checkSchema: dist/schema.d.ts#checkSchema
 pointerText: dist/schema.d.ts#pointerText
 schemaChecker: dist/schema.d.ts#schemaChecker
 schemaDecoder: dist/schema.d.ts#schemaDecoder
@@ -203,6 +216,9 @@ export declare function tryCatchAsync<T, E>(f: () => T | PromiseLike<T>, onError
 ### dist/index.d.ts#unwrap
 export declare const unwrap: <T>(o: Optional<T>) => T | undefined;
 
+### dist/read.d.ts#DEFAULT_JSON_DEPTH
+export declare const DEFAULT_JSON_DEPTH: number;
+
 ### dist/read.d.ts#DecodeError
 export interface DecodeError {
     readonly path: Path;
@@ -224,6 +240,16 @@ export interface FieldsOptions {
     readonly unknown?: "ignore" | "refuse";
 }
 
+### dist/read.d.ts#JsonOptions
+export interface JsonOptions {
+    readonly maxDepth?: number;
+}
+
+### dist/read.d.ts#JsonValue
+export type JsonValue = null | boolean | number | string | readonly JsonValue[] | {
+    readonly [key: string]: JsonValue;
+};
+
 ### dist/read.d.ts#Path
 export type Path = readonly (string | number)[];
 
@@ -232,6 +258,9 @@ export type Reader<T> = (value: unknown) => T | undefined;
 
 ### dist/read.d.ts#Shape
 export type Shape = Readonly<Record<string, Decoder<unknown>>>;
+
+### dist/read.d.ts#UNSAFE_KEYS
+export declare const UNSAFE_KEYS: readonly string[];
 
 ### dist/read.d.ts#ValueKind
 export type ValueKind = "undefined" | "null" | "array" | "object" | "string" | "number" | "boolean" | "bigint" | "symbol" | "function";
@@ -242,11 +271,17 @@ export declare function arrayOf<T>(value: unknown, key: string, item: Reader<T>)
 ### dist/read.d.ts#booleanOf
 export declare function booleanOf(value: unknown, key: string): boolean | undefined;
 
+### dist/read.d.ts#decodeAbsentOr
+export declare function decodeAbsentOr<T>(decoder: Decoder<T>): Decoder<T | undefined>;
+
 ### dist/read.d.ts#decodeArray
 export declare function decodeArray<T>(item: Decoder<T>): Decoder<readonly T[]>;
 
 ### dist/read.d.ts#decodeBoolean
 export declare const decodeBoolean: Decoder<boolean>;
+
+### dist/read.d.ts#decodeError
+export declare function decodeError(path: Path, expected: string, value: unknown): DecodeError;
 
 ### dist/read.d.ts#decodeFields
 export declare function decodeFields<S extends Shape>(shape: S, options?: FieldsOptions): Decoder<{
@@ -255,6 +290,9 @@ export declare function decodeFields<S extends Shape>(shape: S, options?: Fields
 
 ### dist/read.d.ts#decodeHttpTime
 export declare const decodeHttpTime: Decoder<number>;
+
+### dist/read.d.ts#decodeJson
+export declare const decodeJson: Decoder<JsonValue>;
 
 ### dist/read.d.ts#decodeNumber
 export declare const decodeNumber: Decoder<number>;
@@ -265,6 +303,9 @@ export declare function decodeOneOf<const T extends string>(values: readonly T[]
 ### dist/read.d.ts#decodeOptional
 export declare function decodeOptional<T>(decoder: Decoder<T>): Decoder<T | undefined>;
 
+### dist/read.d.ts#decodePattern
+export declare function decodePattern(pattern: string, expected: string): Decoder<string>;
+
 ### dist/read.d.ts#decodeRecord
 export declare const decodeRecord: Decoder<Fields>;
 
@@ -273,6 +314,9 @@ export declare const decodeText: Decoder<string>;
 
 ### dist/read.d.ts#decodeTime
 export declare const decodeTime: Decoder<number>;
+
+### dist/read.d.ts#decodeUniqueList
+export declare function decodeUniqueList<T>(item: Decoder<T>, expected: string, keyOf: (item: T) => string | number): Decoder<readonly T[]>;
 
 ### dist/read.d.ts#decoderOf
 export declare function decoderOf<T>(reader: Reader<T>, expected: string): Decoder<T>;
@@ -291,6 +335,12 @@ export declare function isPlainObject(value: unknown): value is Fields;
 
 ### dist/read.d.ts#isRecord
 export declare function isRecord(value: unknown): value is Fields;
+
+### dist/read.d.ts#isUnsafeKey
+export declare function isUnsafeKey(value: unknown): boolean;
+
+### dist/read.d.ts#jsonDecoder
+export declare function jsonDecoder(options?: JsonOptions): Decoder<JsonValue>;
 
 ### dist/read.d.ts#kindOf
 export declare function kindOf(value: unknown): ValueKind;
@@ -372,8 +422,20 @@ export interface SchemaProblem {
     readonly problem: string;
 }
 
+### dist/schema.d.ts#SchemaRefusal
+export type SchemaRefusal = {
+    readonly tag: "schema";
+    readonly problems: readonly SchemaProblem[];
+} | {
+    readonly tag: "value";
+    readonly errors: readonly SchemaError[];
+};
+
 ### dist/schema.d.ts#UNSUPPORTED_KEYWORDS
 export declare const UNSUPPORTED_KEYWORDS: Readonly<Record<string, string>>;
+
+### dist/schema.d.ts#checkSchema
+export declare function checkSchema(schema: unknown, value: unknown, options?: SchemaOptions): Result<unknown, SchemaRefusal>;
 
 ### dist/schema.d.ts#pointerText
 export declare function pointerText(path: Path): string;
