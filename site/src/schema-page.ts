@@ -1,6 +1,6 @@
 // The start of the page schema/: the examples, the live check of the two texts and the self-check. The policy of the page
 // has no unsafe-eval, so a checker that makes code from a text fails here, and the site check of CI fails with it. The
-// policy has unsafe-inline, because the deploy adds an inline script and style (the scroll cue) to each page.
+// policy has no unsafe-inline too. The deploy adds an inline script and style to each page, and it adds their hashes to the policy.
 import { byId, h, setupTheme, showBuild } from "@mark1russell7/site-pages/chrome";
 import { outcomeOf, PRESETS, selfCheck, type Outcome } from "./schema-demo.ts";
 import "@mark1russell7/site-pages/shell.css";
@@ -66,6 +66,7 @@ const failures = results.filter((entry) => !entry.ok).map((r) => `the self-check
 const policy = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content") ?? "";
 byId("policy").textContent = policy === "" ? "no policy" : policy;
 if (!/script-src 'self'/.test(policy) || /unsafe-eval/.test(policy)) failures.push("the policy of the schema page lets a script make code from a text");
+if (/unsafe-inline/.test(policy)) failures.push("the policy of the schema page lets each inline script and style operate");
 showBuild(byId("build"), __BUILD__, "mark1russell7/optional");
 // The site check of CI counts each uncaught exception as a problem of the page. The throw comes last, so the page shows each result first.
 if (failures.length > 0) throw new Error(failures.join("; "));
