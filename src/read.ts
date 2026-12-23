@@ -321,32 +321,60 @@ export interface FieldsOptions {
   readonly unknown?: "ignore" | "refuse";
 }
 
-/**
- * This function makes a decoder of a record. Each key of `shape` reads its own field with its decoder, in the order of
- * the keys of `shape`. The first bad field gives the error, with its key in the path. The decoder ignores the other
- * fields. With the option `unknown: "refuse"`, the first other own field gives an error after the fields of `shape`.
- * The expected value of that error names the keys of `shape`.
- */
-export function decodeFields<S extends Shape>(shape: S, options: FieldsOptions = {}): Decoder<{ readonly [K in keyof S]: Decoded<S[K]> }> {
+/** The value that the decoders of a shape give: a record with the decoded value of each key. */
+export type DecodedFields<S extends Shape> = { readonly [K in keyof S]: Decoded<S[K]> };
+
+// This function makes the one reader of `decodeFields` and `checkFields`. It stops when it has `most` errors.
+function fieldsReader<S extends Shape>(shape: S, options: FieldsOptions, most: number): (value: unknown) => Result<DecodedFields<S>, readonly DecodeError[]> {
   const entries = Object.entries(shape);
   const keys = new Set(Object.keys(shape));
   const refuse = options.unknown === "refuse";
   const expected = keys.size === 0 ? "no field" : `one of the fields ${[...keys].join(", ")}`;
   return (value) => {
-    if (!isRecord(value)) return err({ path: [], expected: "record", found: kindOf(value) });
+    if (!isRecord(value)) return err([{ path: [], expected: "record", found: kindOf(value) }]);
     const fields: [string, unknown][] = [];
+    const errors: DecodeError[] = [];
     for (const [key, decoder] of entries) {
       const result = decoder(fieldOf(value, key));
-      if (result.tag === "err") return err(below(key, result.error));
-      fields.push([key, result.value]);
+      if (result.tag === "ok") fields.push([key, result.value]);
+      else if (errors.push(below(key, result.error)) >= most) return err(errors);
     }
     if (refuse) {
-      const other = Object.keys(value).find((key) => !keys.has(key));
-      if (other !== undefined) return err({ path: [other], expected, found: kindOf(fieldOf(value, other)) });
+      for (const key of Object.keys(value)) {
+        if (!keys.has(key) && errors.push({ path: [key], expected, found: kindOf(fieldOf(value, key)) }) >= most) return err(errors);
+      }
     }
     // `Object.fromEntries` makes an own field also for the key `__proto__`.
-    return ok(Object.fromEntries(fields) as { readonly [K in keyof S]: Decoded<S[K]> });
+    return errors.length > 0 ? err(errors) : ok(Object.fromEntries(fields) as DecodedFields<S>);
   };
+}
+
+/**
+ * This function makes a decoder of a record. Each key of `shape` reads its own field with its decoder, in the order of
+ * the keys of `shape`. The first bad field gives the error, with its key in the path. The decoder ignores the other
+ * fields. With the option `unknown: "refuse"`, the first other own field gives an error after the fields of `shape`.
+ * The expected value of that error names the keys of `shape`.
+ *
+ * `checkFields` gives the error of each bad field.
+ */
+export function decodeFields<S extends Shape>(shape: S, options: FieldsOptions = {}): Decoder<DecodedFields<S>> {
+  const read = fieldsReader(shape, options, 1);
+  return (value) => {
+    const result = read(value);
+    return result.tag === "ok" ? result : err(result.error[0] as DecodeError);
+  };
+}
+
+/**
+ * This function makes a check of a record that gives one error for each bad field. Use it for a form or for a file that
+ * a person corrects. The errors are in the order of the keys of `shape`. With the option `unknown: "refuse"`, each
+ * other own field gives an error after them. A field with more than one fault gives the first error of its decoder.
+ *
+ * The check accepts the same values as `decodeFields` and gives the same record. Its first error is the error of
+ * `decodeFields`.
+ */
+export function checkFields<S extends Shape>(shape: S, options: FieldsOptions = {}): (value: unknown) => Result<DecodedFields<S>, readonly DecodeError[]> {
+  return fieldsReader(shape, options, Infinity);
 }
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;

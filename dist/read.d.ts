@@ -130,15 +130,28 @@ export interface FieldsOptions {
      */
     readonly unknown?: "ignore" | "refuse";
 }
+/** The value that the decoders of a shape give: a record with the decoded value of each key. */
+export type DecodedFields<S extends Shape> = {
+    readonly [K in keyof S]: Decoded<S[K]>;
+};
 /**
  * This function makes a decoder of a record. Each key of `shape` reads its own field with its decoder, in the order of
  * the keys of `shape`. The first bad field gives the error, with its key in the path. The decoder ignores the other
  * fields. With the option `unknown: "refuse"`, the first other own field gives an error after the fields of `shape`.
  * The expected value of that error names the keys of `shape`.
+ *
+ * `checkFields` gives the error of each bad field.
  */
-export declare function decodeFields<S extends Shape>(shape: S, options?: FieldsOptions): Decoder<{
-    readonly [K in keyof S]: Decoded<S[K]>;
-}>;
+export declare function decodeFields<S extends Shape>(shape: S, options?: FieldsOptions): Decoder<DecodedFields<S>>;
+/**
+ * This function makes a check of a record that gives one error for each bad field. Use it for a form or for a file that
+ * a person corrects. The errors are in the order of the keys of `shape`. With the option `unknown: "refuse"`, each
+ * other own field gives an error after them. A field with more than one fault gives the first error of its decoder.
+ *
+ * The check accepts the same values as `decodeFields` and gives the same record. Its first error is the error of
+ * `decodeFields`.
+ */
+export declare function checkFields<S extends Shape>(shape: S, options?: FieldsOptions): (value: unknown) => Result<DecodedFields<S>, readonly DecodeError[]>;
 /** This function gives the text of a path for a message, for example `$.items[0].id`. A key that is not a name goes in brackets. */
 export declare function pathText(path: Path): string;
 /**

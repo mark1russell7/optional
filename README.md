@@ -80,6 +80,7 @@ The entry `@mark1russell7/optional/read` reads unknown values, for example the v
 | `decodeError(path, expected, value)` | The error of a bad field, for a decoder that examines a rule between fields |
 | `decodePattern(pattern, expected)` | A decoder of a text that agrees with a pattern of JSON Schema (flag `u`, not anchored). It does not change the text. |
 | `decodeAbsentOr(decoder)` | A decoder of a field that can be absent. Only `undefined` is absent: `null` goes to `decoder`. |
+| `checkFields(shape, options)` | A check of a record that gives one error for each bad field, not only the first. `decodeFields` gives the first of these errors. |
 | `decodeUniqueList(item, expected, keyOf)` | A decoder of a list with one item or more and no two items with the same key |
 | `decodeJson`, `jsonDecoder({ maxDepth })`, `JsonValue` | A decoder of a JSON value: finite numbers, no lone surrogate, only lists and plain objects, `DEFAULT_JSON_DEPTH` (64) levels or less |
 | `isUnsafeKey(value)`, `UNSAFE_KEYS` | `true` for `__proto__`, `constructor` and `prototype`, the keys that code which writes a record by name must not use |
