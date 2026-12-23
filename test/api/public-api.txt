@@ -42,6 +42,7 @@ unwrap: dist/index.d.ts#unwrap
 DEFAULT_JSON_DEPTH: dist/read.d.ts#DEFAULT_JSON_DEPTH
 DecodeError: dist/read.d.ts#DecodeError
 Decoded: dist/read.d.ts#Decoded
+DecodedFields: dist/read.d.ts#DecodedFields
 Decoder: dist/read.d.ts#Decoder
 Fields: dist/read.d.ts#Fields
 FieldsOptions: dist/read.d.ts#FieldsOptions
@@ -54,6 +55,7 @@ UNSAFE_KEYS: dist/read.d.ts#UNSAFE_KEYS
 ValueKind: dist/read.d.ts#ValueKind
 arrayOf: dist/read.d.ts#arrayOf
 booleanOf: dist/read.d.ts#booleanOf
+checkFields: dist/read.d.ts#checkFields
 decodeAbsentOr: dist/read.d.ts#decodeAbsentOr
 decodeArray: dist/read.d.ts#decodeArray
 decodeBoolean: dist/read.d.ts#decodeBoolean
@@ -71,6 +73,7 @@ decodeTime: dist/read.d.ts#decodeTime
 decodeUniqueList: dist/read.d.ts#decodeUniqueList
 decoderOf: dist/read.d.ts#decoderOf
 fieldOf: dist/read.d.ts#fieldOf
+formatPointer: dist/read.d.ts#formatPointer
 httpTimeOf: dist/read.d.ts#httpTimeOf
 isPlainObject: dist/read.d.ts#isPlainObject
 isRecord: dist/read.d.ts#isRecord
@@ -78,12 +81,15 @@ isUnsafeKey: dist/read.d.ts#isUnsafeKey
 jsonDecoder: dist/read.d.ts#jsonDecoder
 kindOf: dist/read.d.ts#kindOf
 numberOf: dist/read.d.ts#numberOf
+parsePointer: dist/read.d.ts#parsePointer
 pathText: dist/read.d.ts#pathText
 readArray: dist/read.d.ts#readArray
 readBoolean: dist/read.d.ts#readBoolean
 readHttpTime: dist/read.d.ts#readHttpTime
 readNumber: dist/read.d.ts#readNumber
+readPointer: dist/read.d.ts#readPointer
 readRecord: dist/read.d.ts#readRecord
+readStep: dist/read.d.ts#readStep
 readText: dist/read.d.ts#readText
 readTime: dist/read.d.ts#readTime
 recordOf: dist/read.d.ts#recordOf
@@ -225,6 +231,11 @@ export interface DecodeError {
 ### dist/read.d.ts#Decoded
 export type Decoded<D> = D extends Decoder<infer T> ? T : never;
 
+### dist/read.d.ts#DecodedFields
+export type DecodedFields<S extends Shape> = {
+    readonly [K in keyof S]: Decoded<S[K]>;
+};
+
 ### dist/read.d.ts#Decoder
 export type Decoder<T> = (value: unknown) => Result<T, DecodeError>;
 
@@ -267,6 +278,9 @@ export declare function arrayOf<T>(value: unknown, key: string, item: Reader<T>)
 ### dist/read.d.ts#booleanOf
 export declare function booleanOf(value: unknown, key: string): boolean | undefined;
 
+### dist/read.d.ts#checkFields
+export declare function checkFields<S extends Shape>(shape: S, options?: FieldsOptions): (value: unknown) => Result<DecodedFields<S>, readonly DecodeError[]>;
+
 ### dist/read.d.ts#decodeAbsentOr
 export declare function decodeAbsentOr<T>(decoder: Decoder<T>): Decoder<T | undefined>;
 
@@ -280,9 +294,7 @@ export declare const decodeBoolean: Decoder<boolean>;
 export declare function decodeError(path: Path, expected: string, value: unknown): DecodeError;
 
 ### dist/read.d.ts#decodeFields
-export declare function decodeFields<S extends Shape>(shape: S, options?: FieldsOptions): Decoder<{
-    readonly [K in keyof S]: Decoded<S[K]>;
-}>;
+export declare function decodeFields<S extends Shape>(shape: S, options?: FieldsOptions): Decoder<DecodedFields<S>>;
 
 ### dist/read.d.ts#decodeHttpTime
 export declare const decodeHttpTime: Decoder<number>;
@@ -320,6 +332,9 @@ export declare function decoderOf<T>(reader: Reader<T>, expected: string): Decod
 ### dist/read.d.ts#fieldOf
 export declare function fieldOf(value: unknown, key: string): unknown;
 
+### dist/read.d.ts#formatPointer
+export declare function formatPointer(path: Path): string;
+
 ### dist/read.d.ts#httpTimeOf
 export declare function httpTimeOf(value: unknown, key: string): number | undefined;
 
@@ -341,6 +356,9 @@ export declare function kindOf(value: unknown): ValueKind;
 ### dist/read.d.ts#numberOf
 export declare function numberOf(value: unknown, key: string): number | undefined;
 
+### dist/read.d.ts#parsePointer
+export declare function parsePointer(pointer: unknown): readonly string[] | undefined;
+
 ### dist/read.d.ts#pathText
 export declare function pathText(path: Path): string;
 
@@ -356,8 +374,14 @@ export declare function readHttpTime(value: unknown): number | undefined;
 ### dist/read.d.ts#readNumber
 export declare function readNumber(value: unknown): number | undefined;
 
+### dist/read.d.ts#readPointer
+export declare function readPointer(document: unknown, pointer: unknown): unknown;
+
 ### dist/read.d.ts#readRecord
 export declare function readRecord(value: unknown): Fields | undefined;
+
+### dist/read.d.ts#readStep
+export declare function readStep(value: unknown, step: string): unknown;
 
 ### dist/read.d.ts#readText
 export declare function readText(value: unknown): string | undefined;

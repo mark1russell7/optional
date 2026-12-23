@@ -74,10 +74,13 @@ The entry `@mark1russell7/optional/read` reads unknown values, for example the v
 | `decodeArray(item)`, `decodeFields(shape)`, `decodeOptional(decoder)` | Decoders of an array, of a record and of an optional value |
 | `decodeFields(shape, { unknown: "refuse" })` | A decoder of a record that refuses each field that `shape` does not name. A misspelled key of a file gives an error. |
 | `decodeOneOf(values, expected)` | A decoder of a text that is one of `values`, for example the ids of a table |
+| `readPointer(document, pointer)` | The value that a JSON Pointer (RFC 6901) names, for example `/items/0/id`, or `undefined`. The escapes `~0` and `~1` work. It reads only own fields. |
+| `parsePointer(pointer)`, `formatPointer(path)`, `readStep(value, step)` | The steps of a pointer with the escapes undone, the pointer of a path, and one step of a read. A bad pointer gives `undefined`. |
 | `DecodeError`, `pathText(path)`, `kindOf(value)` | The error: the path as keys and indexes, the expected value and the kind of the found value. It does not hold the value. |
 | `decodeError(path, expected, value)` | The error of a bad field, for a decoder that examines a rule between fields |
 | `decodePattern(pattern, expected)` | A decoder of a text that agrees with a pattern of JSON Schema (flag `u`, not anchored). It does not change the text. |
 | `decodeAbsentOr(decoder)` | A decoder of a field that can be absent. Only `undefined` is absent: `null` goes to `decoder`. |
+| `checkFields(shape, options)` | A check of a record that gives one error for each bad field, not only the first. `decodeFields` gives the first of these errors. |
 | `decodeUniqueList(item, expected, keyOf)` | A decoder of a list with one item or more and no two items with the same key |
 | `decodeJson`, `jsonDecoder({ maxDepth })`, `JsonValue` | A decoder of a JSON value: finite numbers, no lone surrogate, only lists and plain objects, `DEFAULT_JSON_DEPTH` (64) levels or less |
 | `isUnsafeKey(value)`, `UNSAFE_KEYS` | `true` for `__proto__`, `constructor` and `prototype`, the keys that code which writes a record by name must not use |

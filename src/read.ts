@@ -321,32 +321,60 @@ export interface FieldsOptions {
   readonly unknown?: "ignore" | "refuse";
 }
 
-/**
- * This function makes a decoder of a record. Each key of `shape` reads its own field with its decoder, in the order of
- * the keys of `shape`. The first bad field gives the error, with its key in the path. The decoder ignores the other
- * fields. With the option `unknown: "refuse"`, the first other own field gives an error after the fields of `shape`.
- * The expected value of that error names the keys of `shape`.
- */
-export function decodeFields<S extends Shape>(shape: S, options: FieldsOptions = {}): Decoder<{ readonly [K in keyof S]: Decoded<S[K]> }> {
+/** The value that the decoders of a shape give: a record with the decoded value of each key. */
+export type DecodedFields<S extends Shape> = { readonly [K in keyof S]: Decoded<S[K]> };
+
+// This function makes the one reader of `decodeFields` and `checkFields`. It stops when it has `most` errors.
+function fieldsReader<S extends Shape>(shape: S, options: FieldsOptions, most: number): (value: unknown) => Result<DecodedFields<S>, readonly DecodeError[]> {
   const entries = Object.entries(shape);
   const keys = new Set(Object.keys(shape));
   const refuse = options.unknown === "refuse";
   const expected = keys.size === 0 ? "no field" : `one of the fields ${[...keys].join(", ")}`;
   return (value) => {
-    if (!isRecord(value)) return err({ path: [], expected: "record", found: kindOf(value) });
+    if (!isRecord(value)) return err([{ path: [], expected: "record", found: kindOf(value) }]);
     const fields: [string, unknown][] = [];
+    const errors: DecodeError[] = [];
     for (const [key, decoder] of entries) {
       const result = decoder(fieldOf(value, key));
-      if (result.tag === "err") return err(below(key, result.error));
-      fields.push([key, result.value]);
+      if (result.tag === "ok") fields.push([key, result.value]);
+      else if (errors.push(below(key, result.error)) >= most) return err(errors);
     }
     if (refuse) {
-      const other = Object.keys(value).find((key) => !keys.has(key));
-      if (other !== undefined) return err({ path: [other], expected, found: kindOf(fieldOf(value, other)) });
+      for (const key of Object.keys(value)) {
+        if (!keys.has(key) && errors.push({ path: [key], expected, found: kindOf(fieldOf(value, key)) }) >= most) return err(errors);
+      }
     }
     // `Object.fromEntries` makes an own field also for the key `__proto__`.
-    return ok(Object.fromEntries(fields) as { readonly [K in keyof S]: Decoded<S[K]> });
+    return errors.length > 0 ? err(errors) : ok(Object.fromEntries(fields) as DecodedFields<S>);
   };
+}
+
+/**
+ * This function makes a decoder of a record. Each key of `shape` reads its own field with its decoder, in the order of
+ * the keys of `shape`. The first bad field gives the error, with its key in the path. The decoder ignores the other
+ * fields. With the option `unknown: "refuse"`, the first other own field gives an error after the fields of `shape`.
+ * The expected value of that error names the keys of `shape`.
+ *
+ * `checkFields` gives the error of each bad field.
+ */
+export function decodeFields<S extends Shape>(shape: S, options: FieldsOptions = {}): Decoder<DecodedFields<S>> {
+  const read = fieldsReader(shape, options, 1);
+  return (value) => {
+    const result = read(value);
+    return result.tag === "ok" ? result : err(result.error[0] as DecodeError);
+  };
+}
+
+/**
+ * This function makes a check of a record that gives one error for each bad field. Use it for a form or for a file that
+ * a person corrects. The errors are in the order of the keys of `shape`. With the option `unknown: "refuse"`, each
+ * other own field gives an error after them. A field with more than one fault gives the first error of its decoder.
+ *
+ * The check accepts the same values as `decodeFields` and gives the same record. Its first error is the error of
+ * `decodeFields`.
+ */
+export function checkFields<S extends Shape>(shape: S, options: FieldsOptions = {}): (value: unknown) => Result<DecodedFields<S>, readonly DecodeError[]> {
+  return fieldsReader(shape, options, Infinity);
 }
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
@@ -357,6 +385,59 @@ export function pathText(path: Path): string {
     if (typeof part === "number") return `${text}[${part}]`;
     return IDENTIFIER.test(part) ? `${text}.${part}` : `${text}[${JSON.stringify(part)}]`;
   }, "$");
+}
+
+const ARRAY_INDEX = /^(?:0|[1-9]\d*)$/;
+
+/**
+ * This function gives the steps of a JSON Pointer (RFC 6901): the reference tokens with the escapes undone. The escape
+ * `~1` is a `/` and the escape `~0` is a `~`. The empty pointer gives no step: it names the whole document.
+ *
+ * A text that is not a pointer gives `undefined`. Three cases exist. The text does not start with `/`. A `~` has no `0`
+ * or `1` after it. The value is not a string. For example, `/a~1b/m~0n` gives `["a/b", "m~n"]`.
+ */
+export function parsePointer(pointer: unknown): readonly string[] | undefined {
+  if (typeof pointer !== "string") return undefined;
+  if (pointer === "") return [];
+  if (!pointer.startsWith("/") || /~(?![01])/.test(pointer)) return undefined;
+  // One pass decodes both escapes, so the text `~01` gives `~1` and not `/`.
+  return pointer.slice(1).split("/").map((step) => step.replace(/~([01])/g, (_, code: string) => (code === "0" ? "~" : "/")));
+}
+
+/**
+ * This function gives the JSON Pointer of a path (RFC 6901). It escapes `~` as `~0` and `/` as `~1` in each key, and it
+ * writes an index as its digits. An empty path gives the empty pointer. `parsePointer` reads the text back to the keys.
+ */
+export function formatPointer(path: Path): string {
+  return path.map((step) => `/${String(step).replace(/[~/]/g, (character) => (character === "~" ? "~0" : "~1"))}`).join("");
+}
+
+/**
+ * This function reads one step of a JSON Pointer from a value. A record gives its own field with that key. An array gives
+ * the item at an index of decimal digits with no leading zero, for example `0` or `12`. The step `-` names the end of an
+ * array, so it gives `undefined`. A missing key or index, a field of the prototype and a value that is not a record or
+ * an array also give `undefined`.
+ */
+export function readStep(value: unknown, step: string): unknown {
+  if (Array.isArray(value)) return ARRAY_INDEX.test(step) ? (value as readonly unknown[])[Number(step)] : undefined;
+  return fieldOf(value, step);
+}
+
+/**
+ * This function reads the value that a JSON Pointer (RFC 6901) names in a document, for example a parsed JSON text. The
+ * empty pointer gives the document. A missing value gives `undefined`, and so does a text that is not a pointer
+ * (`parsePointer`). A value of `null` in the document gives `null`. This function does not throw, and it does not read a
+ * field of the prototype, for example `/__proto__` or `/constructor`.
+ */
+export function readPointer(document: unknown, pointer: unknown): unknown {
+  const steps = parsePointer(pointer);
+  if (steps === undefined) return undefined;
+  let value = document;
+  for (const step of steps) {
+    value = readStep(value, step);
+    if (value === undefined) return undefined;
+  }
+  return value;
 }
 
 /**

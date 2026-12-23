@@ -2,6 +2,31 @@
 
 This file lists the changes of each version of `@mark1russell7/optional`. The versions follow Semantic Versioning.
 
+## 1.10.1
+
+### Patch Changes
+
+- 4f6f2cc: The fields of `Some`, `Ok` and `Err` have a text each. A tool that is made from the types of the package shows these texts to its user. The behaviour does not change.
+
+## 1.10.0
+
+### Minor Changes
+
+- 33c30a7: The entry `/read` has the new function `checkFields`: a check of a record that gives one error for each bad field, not only the first. Its first error is the error of `decodeFields`. The new type `DecodedFields` names the record of the two functions.
+
+## 1.9.1
+
+### Patch Changes
+
+- 11d7b9c: The source maps of the build come from TypeScript 7.1. The code and the API are the same.
+
+## 1.9.0
+
+### Minor Changes
+
+- dc94127: The entry `@mark1russell7/optional/schema` gets `checkSchema(schema, value, options)`: the check of one value in one call. Its parameters and its result are data. The new type `SchemaRefusal` tells a bad schema from a bad value.
+- a76a68e: The entry `@mark1russell7/optional/read` gets a reader of JSON Pointers (RFC 6901): `readPointer`, `parsePointer`, `formatPointer` and `readStep`. The reader works with the escapes `~0` and `~1`, reads only own fields, and gives `undefined` for a value that is not there.
+
 ## 1.8.0
 
 ### Minor Changes
