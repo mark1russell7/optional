@@ -2,6 +2,12 @@
 
 This file lists the changes of each version of `@mark1russell7/optional`. The versions follow Semantic Versioning.
 
+## 1.10.1
+
+### Patch Changes
+
+- 4f6f2cc: The fields of `Some`, `Ok` and `Err` have a text each. A tool that is made from the types of the package shows these texts to its user. The behaviour does not change.
+
 ## 1.10.0
 
 ### Minor Changes
