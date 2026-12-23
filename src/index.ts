@@ -8,7 +8,12 @@
 export type None = { readonly tag: "none" };
 
 /** A present value. */
-export type Some<T> = { readonly tag: "some"; readonly value: T };
+export type Some<T> = {
+  /** The mark of a value that is present. */
+  readonly tag: "some";
+  /** The value. */
+  readonly value: T;
+};
 
 /** A value that is present (`Some`) or absent (`None`). It replaces `null`, `undefined` and exceptions. */
 export type Optional<T> = None | Some<T>;
@@ -60,10 +65,20 @@ export const fromSentinel = <T, S>(value: T | S, sentinel: S): Optional<T> => (v
 export const toSentinel = <T, S>(o: Optional<T>, sentinel: S): T | S => (isSome(o) ? o.value : sentinel);
 
 /** A value of a step that succeeded. */
-export type Ok<T> = { readonly tag: "ok"; readonly value: T };
+export type Ok<T> = {
+  /** The mark of a result with a value. */
+  readonly tag: "ok";
+  /** The value. */
+  readonly value: T;
+};
 
 /** The error of a step that failed. */
-export type Err<E> = { readonly tag: "err"; readonly error: E };
+export type Err<E> = {
+  /** The mark of a result with an error. */
+  readonly tag: "err";
+  /** The error. */
+  readonly error: E;
+};
 
 /**
  * A value (`Ok`) or an error (`Err`). It replaces a thrown exception when the caller must handle the error. It has the

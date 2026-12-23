@@ -9,7 +9,9 @@ export type None = {
 };
 /** A present value. */
 export type Some<T> = {
+    /** The mark of a value that is present. */
     readonly tag: "some";
+    /** The value. */
     readonly value: T;
 };
 /** A value that is present (`Some`) or absent (`None`). It replaces `null`, `undefined` and exceptions. */
@@ -47,12 +49,16 @@ export declare const fromSentinel: <T, S>(value: T | S, sentinel: S) => Optional
 export declare const toSentinel: <T, S>(o: Optional<T>, sentinel: S) => T | S;
 /** A value of a step that succeeded. */
 export type Ok<T> = {
+    /** The mark of a result with a value. */
     readonly tag: "ok";
+    /** The value. */
     readonly value: T;
 };
 /** The error of a step that failed. */
 export type Err<E> = {
+    /** The mark of a result with an error. */
     readonly tag: "err";
+    /** The error. */
     readonly error: E;
 };
 /**
