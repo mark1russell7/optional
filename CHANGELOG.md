@@ -2,6 +2,12 @@
 
 This file lists the changes of each version of `@mark1russell7/optional`. The versions follow Semantic Versioning.
 
+## 1.9.1
+
+### Patch Changes
+
+- 11d7b9c: The source maps of the build come from TypeScript 7.1. The code and the API are the same.
+
 ## 1.9.0
 
 ### Minor Changes
