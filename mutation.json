@@ -3,6 +3,7 @@
     "optional": {
       "dir": ".",
       "mutate": ["src/**/*.ts", "!src/**/*.test.ts"],
+      "gate": 79,
       "vitestConfig": "vitest.mutation.config.ts"
     }
   }

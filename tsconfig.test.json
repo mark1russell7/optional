@@ -10,6 +10,6 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["src/**/*", "*.config.ts"],
+  "include": ["src/**/*", "bench/**/*", "*.config.ts"],
   "exclude": []
 }
