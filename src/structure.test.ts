@@ -226,6 +226,30 @@ describe("the domains", () => {
   });
 });
 
+/** The keys whose value is a text for a person. */
+const TEXT_KEYS = new Set(["name", "symbol", "description"]);
+
+/** This function gives the path and the value of each text in the data of the entry. */
+function textsOf(value: unknown, path: string): [path: string, text: unknown][] {
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([key, item]: [string, unknown]): [string, unknown][] =>
+    TEXT_KEYS.has(key) ? [[`${path}.${key}`, item]] : textsOf(item, `${path}.${key}`),
+  );
+}
+
+describe("the texts of the entry", () => {
+  it("each name, symbol and description has a text", () => {
+    const texts = textsOf(TYPES, "TYPES");
+    expect(texts.length).toBeGreaterThan(100);
+    expect(texts.filter(([, text]) => typeof text !== "string" || text.trim() === "")).toEqual([]);
+  });
+
+  it("each part has its own name", () => {
+    const names = TYPES.flatMap((type) => [...type.codecs, ...type.structures, ...type.maps].map((part) => `${part.level}: ${part.name}`));
+    expect(new Set(names).size).toBe(names.length);
+  });
+});
+
 describe("the monoid of the optional values of a semigroup", () => {
   it("gives the larger number, and the absent value changes nothing", () => {
     const { op, identity } = OPTIONAL_NUMBER_MAX;
