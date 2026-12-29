@@ -25,6 +25,7 @@ getOr(fromNullable(undefined), 0);  // 0
 | `some(value)`, `none` | The two kinds of value. `none` is one frozen object. |
 | `isSome(o)`, `isNone(o)` | The type guards |
 | `map(o, f)`, `flatMap(o, f)` | `f` applies to a present value. An absent value stays absent. The tests check the functor laws and the monad laws. |
+| `joinOptionals(a, b, join)` | Two present values join with `join`. With one present value, the result is that value. With no present value, it is `none`. |
 | `filter(o, p)` | The present value stays when `p` is `true` for it. Otherwise, the result is `none`. A type guard `p` narrows the type. |
 | `unwrap(o)`, `getOr(o, fallback)` | The present value, or `undefined`, or the fallback |
 | `fromNullable(value)` | `none` for `null` and `undefined`, else `some(value)` |
@@ -37,6 +38,11 @@ getOr(fromNullable(undefined), 0);  // 0
 | `getOkOr(r, fallback)` | The value, or the fallback for an error |
 | `tryCatch(f, onError?)`, `tryCatchAsync(f, onError?)` | `ok` of the value of `f`, or `err` of the thrown value or the rejection |
 | `fromOptional(o, error)`, `toOptional(r)` | The change between an optional and a result. The tests check the round trip. |
+| `Validation<T, E>`, `Valid<T>`, `Invalid<E>` | The types: `{ tag: "valid", value }` or `{ tag: "invalid", errors }` with one error or more |
+| `valid(value)`, `invalid(...errors)`, `isValid(v)` | The two kinds of validation, and the type guard |
+| `collectResults(results)` | The values of a list of results, or all errors of the list |
+| `joinValidations(a, b, join)`, `mapValidation(v, f)` | The join of two validations, which keeps all errors, and a function on the value |
+| `fromResult(r)`, `toResult(v)` | The change between a result and a validation. The result has the list of all errors. |
 
 ## Results
 
@@ -50,6 +56,48 @@ const width = (value: unknown): Result<number, string> => (typeof value === "num
 
 getOkOr(flatMapResult(parse("4"), width), 0);   // 4
 flatMapResult(parse("{"), width);               // { tag: "err", error: "not JSON" }
+```
+
+## All errors
+
+`flatMapResult` stops at the first error. `collectResults` gives all errors of a list of results.
+
+```ts
+import { collectResults, err, ok, toResult } from "@mark1russell7/optional";
+
+const checked = collectResults([ok(1), err("no width"), err("no height")]);
+// { tag: "invalid", errors: ["no width", "no height"] }
+toResult(checked); // { tag: "err", error: ["no width", "no height"] }
+```
+
+A validation has its own name, because it is not a monad. In a monad, the join of two values agrees with `flatMap`. For two invalid values, `joinValidations` gives the errors of both. A `flatMap` cannot do this: it has no value for its function, so it cannot read the errors of the second one.
+
+## Structures
+
+The entry `@mark1russell7/optional/structure` gives the types of this package as data: domains, JSON codecs, structures and maps. Each part has its laws in the field `claims`, and the tests check each claim on random values. The entry has the [form of a type library](https://github.com/mark1russell7/algebra/blob/main/docs/TYPE-LIBRARIES.md), and it has no dependency.
+
+| Type | Structures |
+|---|---|
+| `Optional<T>` | The monad of `map` and `flatMap`. Also a monoid, when `T` has an associative join. Its identity is `none`. |
+| `Result<T, E>` | The monad of `mapResult` and `flatMapResult` |
+| `Validation<T, E>` | The functor of `mapValidation`. Also a monoid, when `T` has a monoid. It keeps all errors. |
+
+A monad is a functor too. `TYPES` has these structures for numbers and texts. These functions make them for other elements:
+
+| Export | What it does |
+|---|---|
+| `optionalsOf`, `resultsOf`, `validationsOf` | The domain: the members, their equality, their text and a sampler with a seed |
+| `optionalCodec`, `resultCodec`, `validationCodec` | The way to JSON and back |
+| `optionalMonad`, `resultMonad`, `validationFunctor` | The monad or the functor |
+| `optionalMonoid`, `validationMonoid` | The monoid from the join of the elements |
+
+```ts
+import { none, some, type Optional } from "@mark1russell7/optional";
+import { NUMBER_MAX, optionalMonoid } from "@mark1russell7/optional/structure";
+
+const largest = optionalMonoid(NUMBER_MAX);
+const read: Optional<number>[] = [some(3), none, some(9)];
+read.reduce(largest.op.apply, largest.identity.value); // { tag: "some", value: 9 }
 ```
 
 ## Typed reads
