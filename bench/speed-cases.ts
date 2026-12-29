@@ -34,10 +34,11 @@ const recordsOf = (count: number): unknown[] => valuesOf(count).filter((_, at) =
 
 /** The cases by id. Each case takes the root of a checkout of the repository. */
 export const CASES: Readonly<Record<string, SpeedCase>> = {
-  "examine 10000 values with isRecord": async (root) => {
+  "keep the records of 100000 values": async (root) => {
     const { isRecord } = await load<Read>(root, "read.js");
-    const values = valuesOf(10_000);
-    return armOf(() => values.reduce<number>((sum, value) => sum + (isRecord(value) ? 1 : 0), 0));
+    const values = valuesOf(100_000);
+    // The filter is the form of the callers. The list is long, because on a short list the engine has two speeds for the same code.
+    return armOf(() => values.filter((value) => isRecord(value)));
   },
   "read four fields of 2000 values": async (root) => {
     const { textOf, numberOf, booleanOf, recordOf } = await load<Read>(root, "read.js");
