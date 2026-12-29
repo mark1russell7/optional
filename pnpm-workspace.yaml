@@ -25,8 +25,8 @@ trustPolicyExclude:
   - "@procedures/*"
 
 # Security fixes for two dependencies of Stryker, which only the mutation tests use. No published Stryker accepts the
-# fixed versions: @stryker-mutator/core 10.3.0 asks for minimatch ~10.2.4 and for typed-rest-client ~2.3.0, and
-# typed-rest-client 2.3.1 pins qs 6.15.1. An override does not reach a user of this package: it has no dependencies.
+# fixed versions: @stryker-mutator/core 10.2.0 (in the lockfile) and 10.3.0 (the last one) ask for minimatch ~10.2.4 and
+# typed-rest-client ~2.3.0, and typed-rest-client 2.3.1 pins qs 6.15.1. An override does not reach a user of this package: it has no dependencies.
 # End: a Stryker that accepts typed-rest-client 3 and minimatch 11.0.8 or later. Then remove the two lines.
 # Look again on 2027-01-24, or earlier when the end comes.
 overrides:
