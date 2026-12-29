@@ -7,35 +7,47 @@
 ## . (dist/index.d.ts): names
 
 Err: .#Err
+Invalid: .#Invalid
 None: .#None
 Ok: .#Ok
 Optional: .#Optional
 Result: .#Result
 Some: .#Some
+Valid: .#Valid
+Validation: .#Validation
+collectResults: .#collectResults
 err: .#err
 filter: .#filter
 flatMap: .#flatMap
 flatMapResult: .#flatMapResult
 fromNullable: .#fromNullable
 fromOptional: .#fromOptional
+fromResult: .#fromResult
 fromSentinel: .#fromSentinel
 getOkOr: .#getOkOr
 getOr: .#getOr
+invalid: .#invalid
 isErr: .#isErr
 isNone: .#isNone
 isOk: .#isOk
 isSome: .#isSome
+isValid: .#isValid
+joinOptionals: .#joinOptionals
+joinValidations: .#joinValidations
 map: .#map
 mapErr: .#mapErr
 mapResult: .#mapResult
+mapValidation: .#mapValidation
 none: .#none
 ok: .#ok
 some: .#some
 toOptional: .#toOptional
+toResult: .#toResult
 toSentinel: .#toSentinel
 tryCatch: .#tryCatch
 tryCatchAsync: .#tryCatchAsync
 unwrap: .#unwrap
+valid: .#valid
 
 ## ./read (dist/read.d.ts): names
 
@@ -112,12 +124,72 @@ pointerText: ./schema#pointerText
 schemaChecker: ./schema#schemaChecker
 schemaDecoder: ./schema#schemaDecoder
 
+## ./structure (dist/structure.d.ts): names
+
+Binary: ./structure#Binary
+Carrier: ./structure#Carrier
+Codec: ./structure#Codec
+ContainerOperation: ./structure#ContainerOperation
+Draw: ./structure#Draw
+Functor: ./structure#Functor
+FunctorClaims: ./structure#FunctorClaims
+JoinLaw: ./structure#JoinLaw
+Json: ./structure#Json
+Mapping: ./structure#Mapping
+Monad: ./structure#Monad
+MonadClaims: ./structure#MonadClaims
+Monoid: ./structure#Monoid
+MonoidClaims: ./structure#MonoidClaims
+NUMBER_MAX: ./structure#NUMBER_MAX
+NUMBER_RESULTS: ./structure#NUMBER_RESULTS
+NUMBER_RESULT_JSON: ./structure#NUMBER_RESULT_JSON
+NUMBER_RESULT_MONAD: ./structure#NUMBER_RESULT_MONAD
+NUMBER_TO_OPTIONAL: ./structure#NUMBER_TO_OPTIONAL
+OPTIONAL_NUMBERS: ./structure#OPTIONAL_NUMBERS
+OPTIONAL_NUMBER_JSON: ./structure#OPTIONAL_NUMBER_JSON
+OPTIONAL_NUMBER_MAX: ./structure#OPTIONAL_NUMBER_MAX
+OPTIONAL_NUMBER_MONAD: ./structure#OPTIONAL_NUMBER_MONAD
+OPTIONAL_TEXTS: ./structure#OPTIONAL_TEXTS
+OPTIONAL_TEXT_JOIN: ./structure#OPTIONAL_TEXT_JOIN
+OPTIONAL_TEXT_JSON: ./structure#OPTIONAL_TEXT_JSON
+Refutation: ./structure#Refutation
+Semigroup: ./structure#Semigroup
+SemigroupClaims: ./structure#SemigroupClaims
+TEXTS: ./structure#TEXTS
+TEXT_JOIN: ./structure#TEXT_JOIN
+TEXT_JSON: ./structure#TEXT_JSON
+TEXT_TO_OPTIONAL: ./structure#TEXT_TO_OPTIONAL
+TEXT_VALIDATIONS: ./structure#TEXT_VALIDATIONS
+TEXT_VALIDATION_FUNCTOR: ./structure#TEXT_VALIDATION_FUNCTOR
+TEXT_VALIDATION_JOIN: ./structure#TEXT_VALIDATION_JOIN
+TEXT_VALIDATION_JSON: ./structure#TEXT_VALIDATION_JSON
+TYPES: ./structure#TYPES
+WHOLE_NUMBERS: ./structure#WHOLE_NUMBERS
+WHOLE_NUMBER_JSON: ./structure#WHOLE_NUMBER_JSON
+optionalCodec: ./structure#optionalCodec
+optionalMonad: ./structure#optionalMonad
+optionalMonoid: ./structure#optionalMonoid
+optionalsOf: ./structure#optionalsOf
+resultCodec: ./structure#resultCodec
+resultMonad: ./structure#resultMonad
+resultsOf: ./structure#resultsOf
+validationCodec: ./structure#validationCodec
+validationFunctor: ./structure#validationFunctor
+validationMonoid: ./structure#validationMonoid
+validationsOf: ./structure#validationsOf
+
 ## Declarations
 
 ### .#Err
 export type Err<E> = {
     readonly tag: "err";
     readonly error: E;
+};
+
+### .#Invalid
+export type Invalid<E> = {
+    readonly tag: "invalid";
+    readonly errors: readonly [E, ...E[]];
 };
 
 ### .#None
@@ -143,6 +215,18 @@ export type Some<T> = {
     readonly value: T;
 };
 
+### .#Valid
+export type Valid<T> = {
+    readonly tag: "valid";
+    readonly value: T;
+};
+
+### .#Validation
+export type Validation<T, E> = Valid<T> | Invalid<E>;
+
+### .#collectResults
+export declare const collectResults: <T, E>(results: Iterable<Result<T, E>>) => Validation<readonly T[], E>;
+
 ### .#err
 export declare const err: <E>(error: E) => Err<E>;
 
@@ -162,6 +246,9 @@ export declare const fromNullable: <T>(value: T | null | undefined) => Optional<
 ### .#fromOptional
 export declare const fromOptional: <T, E>(o: Optional<T>, error: E) => Result<T, E>;
 
+### .#fromResult
+export declare const fromResult: <T, E>(r: Result<T, E>) => Validation<T, E>;
+
 ### .#fromSentinel
 export declare const fromSentinel: <T, S>(value: T | S, sentinel: S) => Optional<T>;
 
@@ -170,6 +257,9 @@ export declare const getOkOr: <T, U, E>(r: Result<T, E>, fallback: U) => T | U;
 
 ### .#getOr
 export declare const getOr: <T, U>(o: Optional<T>, fallback: U) => T | U;
+
+### .#invalid
+export declare const invalid: <E>(...errors: readonly [E, ...E[]]) => Invalid<E>;
 
 ### .#isErr
 export declare const isErr: <T, E>(r: Result<T, E>) => r is Err<E>;
@@ -183,6 +273,15 @@ export declare const isOk: <T, E>(r: Result<T, E>) => r is Ok<T>;
 ### .#isSome
 export declare const isSome: <T>(o: Optional<T>) => o is Some<T>;
 
+### .#isValid
+export declare const isValid: <T, E>(v: Validation<T, E>) => v is Valid<T>;
+
+### .#joinOptionals
+export declare const joinOptionals: <T>(a: Optional<T>, b: Optional<T>, join: (x: T, y: T) => T) => Optional<T>;
+
+### .#joinValidations
+export declare const joinValidations: <A, B, C, E, F = E>(a: Validation<A, E>, b: Validation<B, F>, join: (x: A, y: B) => C) => Validation<C, E | F>;
+
 ### .#map
 export declare const map: <T, U>(o: Optional<T>, f: (v: T) => U) => Optional<U>;
 
@@ -191,6 +290,9 @@ export declare const mapErr: <T, E, F>(r: Result<T, E>, f: (e: E) => F) => Resul
 
 ### .#mapResult
 export declare const mapResult: <T, U, E>(r: Result<T, E>, f: (v: T) => U) => Result<U, E>;
+
+### .#mapValidation
+export declare const mapValidation: <T, U, E>(v: Validation<T, E>, f: (value: T) => U) => Validation<U, E>;
 
 ### .#none
 export declare const none: None;
@@ -203,6 +305,9 @@ export declare const some: <T>(value: T) => Some<T>;
 
 ### .#toOptional
 export declare const toOptional: <T, E>(r: Result<T, E>) => Optional<T>;
+
+### .#toResult
+export declare const toResult: <T, E>(v: Validation<T, E>) => Result<T, readonly [E, ...E[]]>;
 
 ### .#toSentinel
 export declare const toSentinel: <T, S>(o: Optional<T>, sentinel: S) => T | S;
@@ -217,6 +322,9 @@ export declare function tryCatchAsync<T, E>(f: () => T | PromiseLike<T>, onError
 
 ### .#unwrap
 export declare const unwrap: <T>(o: Optional<T>) => T | undefined;
+
+### .#valid
+export declare const valid: <T>(value: T) => Valid<T>;
 
 ### ./read#DEFAULT_JSON_DEPTH
 export declare const DEFAULT_JSON_DEPTH: number;
@@ -453,3 +561,320 @@ export declare function schemaChecker<T = unknown>(schema: unknown, options?: Sc
 
 ### ./schema#schemaDecoder
 export declare function schemaDecoder<T>(checker: SchemaChecker<T>): Decoder<T>;
+
+### ./structure#Binary
+export interface Binary<T> {
+    readonly name: string;
+    readonly symbol: string;
+    readonly arity: 2;
+    readonly apply: (a: T, b: T) => T;
+}
+
+### ./structure#Carrier
+export interface Carrier<T> {
+    readonly name: string;
+    readonly description: string;
+    readonly exact: boolean;
+    readonly equals: (a: T, b: T) => boolean;
+    readonly contains: (a: T) => boolean;
+    readonly sample: (random: Draw) => T;
+    readonly show: (a: T) => string;
+}
+
+### ./structure#Codec
+export interface Codec<T> {
+    readonly level: "codec";
+    readonly name: string;
+    readonly carrier: Carrier<T>;
+    readonly encode: Mapping<T, Json>;
+    readonly decode: Mapping<unknown, Result<T, string>>;
+    readonly foreign: readonly unknown[];
+    readonly claims: {
+        readonly encodesToJson: true;
+        readonly decodesBack: true;
+        readonly refusesForeign: true;
+    };
+}
+
+### ./structure#ContainerOperation
+export interface ContainerOperation<C, F> {
+    readonly name: string;
+    readonly symbol: string;
+    readonly arity: 2;
+    readonly apply: (container: C, f: F) => C;
+}
+
+### ./structure#Draw
+export interface Draw {
+    chance(p: number): boolean;
+    pick<T>(values: readonly T[]): T;
+    int(min: number, max: number): number;
+}
+
+### ./structure#Functor
+export interface Functor<C, A> {
+    readonly level: "functor";
+    readonly name: string;
+    readonly carrier: Carrier<C>;
+    readonly map: ContainerOperation<C, (a: A) => A>;
+    readonly functions: readonly Mapping<A, A>[];
+    readonly claims: FunctorClaims;
+}
+
+### ./structure#FunctorClaims
+export interface FunctorClaims {
+    readonly mapIdentity: true;
+    readonly mapComposition: true;
+}
+
+### ./structure#JoinLaw
+export type JoinLaw = "commutative" | "idempotent";
+
+### ./structure#Json
+export type Json = null | boolean | number | string | readonly Json[] | {
+    readonly [key: string]: Json;
+};
+
+### ./structure#Mapping
+export interface Mapping<A, B> {
+    readonly name: string;
+    readonly symbol: string;
+    readonly arity: 1;
+    readonly apply: (a: A) => B;
+}
+
+### ./structure#Monad
+export interface Monad<C, A> extends Omit<Functor<C, A>, "level" | "claims"> {
+    readonly level: "monad";
+    readonly element: Carrier<A>;
+    readonly of: Mapping<A, C>;
+    readonly flatMap: ContainerOperation<C, (a: A) => C>;
+    readonly arrows: readonly Mapping<A, C>[];
+    readonly claims: MonadClaims;
+}
+
+### ./structure#MonadClaims
+export interface MonadClaims extends FunctorClaims {
+    readonly unitLeft: true;
+    readonly unitRight: true;
+    readonly flatMapAssociative: true;
+    readonly mapAgrees: true;
+}
+
+### ./structure#Monoid
+export interface Monoid<T> extends Join<T> {
+    readonly level: "monoid";
+    readonly identity: {
+        readonly name: string;
+        readonly symbol: string;
+        readonly arity: 0;
+        readonly value: T;
+    };
+    readonly claims: MonoidClaims;
+}
+
+### ./structure#MonoidClaims
+export interface MonoidClaims extends SemigroupClaims {
+    readonly leftIdentity: true;
+    readonly rightIdentity: true;
+}
+
+### ./structure#NUMBER_MAX
+export declare const NUMBER_MAX: Semigroup<number> & {
+    readonly level: "semigroup";
+};
+
+### ./structure#NUMBER_RESULTS
+export declare const NUMBER_RESULTS: Carrier<Result<number, string>>;
+
+### ./structure#NUMBER_RESULT_JSON
+export declare const NUMBER_RESULT_JSON: Codec<Result<number, string>>;
+
+### ./structure#NUMBER_RESULT_MONAD
+export declare const NUMBER_RESULT_MONAD: Monad<Result<number, string>, number>;
+
+### ./structure#NUMBER_TO_OPTIONAL
+export declare const NUMBER_TO_OPTIONAL: {
+    readonly level: "homomorphism";
+    readonly name: "whole numbers → optional whole numbers";
+    readonly carrier: Carrier<number>;
+    readonly source: typeof NUMBER_MAX;
+    readonly target: Monoid<Optional<number>>;
+    readonly map: {
+        readonly name: "some";
+        readonly symbol: "some";
+        readonly arity: 1;
+        readonly apply: (a: number) => Optional<number>;
+    };
+    readonly back: {
+        readonly name: "unwrap";
+        readonly symbol: "unwrap";
+        readonly arity: 1;
+        readonly apply: (a: Optional<number>) => number | undefined;
+    };
+    readonly claims: {
+        readonly mapClosed: true;
+        readonly keepsOperations: true;
+        readonly injective: true;
+    };
+};
+
+### ./structure#OPTIONAL_NUMBERS
+export declare const OPTIONAL_NUMBERS: Carrier<Optional<number>>;
+
+### ./structure#OPTIONAL_NUMBER_JSON
+export declare const OPTIONAL_NUMBER_JSON: Codec<Optional<number>>;
+
+### ./structure#OPTIONAL_NUMBER_MAX
+export declare const OPTIONAL_NUMBER_MAX: Monoid<Optional<number>>;
+
+### ./structure#OPTIONAL_NUMBER_MONAD
+export declare const OPTIONAL_NUMBER_MONAD: Monad<Optional<number>, number>;
+
+### ./structure#OPTIONAL_TEXTS
+export declare const OPTIONAL_TEXTS: Carrier<Optional<string>>;
+
+### ./structure#OPTIONAL_TEXT_JOIN
+export declare const OPTIONAL_TEXT_JOIN: Monoid<Optional<string>>;
+
+### ./structure#OPTIONAL_TEXT_JSON
+export declare const OPTIONAL_TEXT_JSON: Codec<Optional<string>>;
+
+### ./structure#Refutation
+export interface Refutation<T> {
+    readonly law: JoinLaw;
+    readonly arguments: readonly T[];
+    readonly note: string;
+}
+
+### ./structure#Semigroup
+export interface Semigroup<T> extends Join<T> {
+    readonly level: "semigroup" | "monoid" | "group";
+    readonly claims: SemigroupClaims;
+}
+
+### ./structure#SemigroupClaims
+export interface SemigroupClaims {
+    readonly closed: true;
+    readonly associative: true;
+    readonly commutative?: true;
+    readonly idempotent?: true;
+}
+
+### ./structure#TEXTS
+export declare const TEXTS: Carrier<string>;
+
+### ./structure#TEXT_JOIN
+export declare const TEXT_JOIN: Monoid<string>;
+
+### ./structure#TEXT_JSON
+export declare const TEXT_JSON: Codec<string>;
+
+### ./structure#TEXT_TO_OPTIONAL
+export declare const TEXT_TO_OPTIONAL: {
+    readonly level: "structure-map";
+    readonly name: "texts → optional texts";
+    readonly carrier: Carrier<string>;
+    readonly source: Monoid<string>;
+    readonly target: Monoid<Optional<string>>;
+    readonly map: {
+        readonly name: "some";
+        readonly symbol: "some";
+        readonly arity: 1;
+        readonly apply: (a: string) => Optional<string>;
+    };
+    readonly back: {
+        readonly name: "unwrap";
+        readonly symbol: "unwrap";
+        readonly arity: 1;
+        readonly apply: (a: Optional<string>) => string | undefined;
+    };
+    readonly claims: {
+        readonly mapClosed: true;
+        readonly keepsOperations: true;
+        readonly injective: true;
+    };
+    readonly refuted: readonly [{
+        readonly law: "keepsIdentities";
+        readonly arguments: readonly [];
+        readonly note: "some(\"\") is not none";
+    }];
+};
+
+### ./structure#TEXT_VALIDATIONS
+export declare const TEXT_VALIDATIONS: Carrier<Validation<string, string>>;
+
+### ./structure#TEXT_VALIDATION_FUNCTOR
+export declare const TEXT_VALIDATION_FUNCTOR: Functor<Validation<string, string>, string>;
+
+### ./structure#TEXT_VALIDATION_JOIN
+export declare const TEXT_VALIDATION_JOIN: Monoid<Validation<string, string>>;
+
+### ./structure#TEXT_VALIDATION_JSON
+export declare const TEXT_VALIDATION_JSON: Codec<Validation<string, string>>;
+
+### ./structure#TYPES
+export declare const TYPES: readonly [{
+    readonly name: "Optional<number>";
+    readonly domain: Carrier<Optional<number>>;
+    readonly codecs: readonly [Codec<Optional<number>>];
+    readonly structures: readonly [Monad<Optional<number>, number>, Monoid<Optional<number>>];
+    readonly maps: readonly [typeof NUMBER_TO_OPTIONAL];
+}, {
+    readonly name: "Optional<string>";
+    readonly domain: Carrier<Optional<string>>;
+    readonly codecs: readonly [Codec<Optional<string>>];
+    readonly structures: readonly [Monoid<Optional<string>>];
+    readonly maps: readonly [typeof TEXT_TO_OPTIONAL];
+}, {
+    readonly name: "Result<number, string>";
+    readonly domain: Carrier<Result<number, string>>;
+    readonly codecs: readonly [Codec<Result<number, string>>];
+    readonly structures: readonly [Monad<Result<number, string>, number>];
+    readonly maps: readonly [];
+}, {
+    readonly name: "Validation<string, string>";
+    readonly domain: Carrier<Validation<string, string>>;
+    readonly codecs: readonly [Codec<Validation<string, string>>];
+    readonly structures: readonly [Functor<Validation<string, string>, string>, Monoid<Validation<string, string>>];
+    readonly maps: readonly [];
+}];
+
+### ./structure#WHOLE_NUMBERS
+export declare const WHOLE_NUMBERS: Carrier<number>;
+
+### ./structure#WHOLE_NUMBER_JSON
+export declare const WHOLE_NUMBER_JSON: Codec<number>;
+
+### ./structure#optionalCodec
+export declare const optionalCodec: <T>(element: Codec<T>, carrier?: Carrier<Optional<T>>) => Codec<Optional<T>>;
+
+### ./structure#optionalMonad
+export declare const optionalMonad: <T>(element: Carrier<T>, functions: readonly Mapping<T, T>[], arrows: readonly Mapping<T, Optional<T>>[], carrier?: Carrier<Optional<T>>) => Monad<Optional<T>, T>;
+
+### ./structure#optionalMonoid
+export declare const optionalMonoid: <T>(semigroup: Semigroup<T>, carrier?: Carrier<Optional<T>>) => Monoid<Optional<T>>;
+
+### ./structure#optionalsOf
+export declare const optionalsOf: <T>(element: Carrier<T>) => Carrier<Optional<T>>;
+
+### ./structure#resultCodec
+export declare const resultCodec: <T, E>(value: Codec<T>, error: Codec<E>, carrier?: Carrier<Result<T, E>>) => Codec<Result<T, E>>;
+
+### ./structure#resultMonad
+export declare const resultMonad: <T, E>(value: Carrier<T>, error: Carrier<E>, functions: readonly Mapping<T, T>[], arrows: readonly Mapping<T, Result<T, E>>[], carrier?: Carrier<Result<T, E>>) => Monad<Result<T, E>, T>;
+
+### ./structure#resultsOf
+export declare const resultsOf: <T, E>(value: Carrier<T>, error: Carrier<E>) => Carrier<Result<T, E>>;
+
+### ./structure#validationCodec
+export declare const validationCodec: <T, E>(value: Codec<T>, error: Codec<E>, carrier?: Carrier<Validation<T, E>>) => Codec<Validation<T, E>>;
+
+### ./structure#validationFunctor
+export declare const validationFunctor: <T, E>(value: Carrier<T>, error: Carrier<E>, functions: readonly Mapping<T, T>[], carrier?: Carrier<Validation<T, E>>) => Functor<Validation<T, E>, T>;
+
+### ./structure#validationMonoid
+export declare const validationMonoid: <T, E>(monoid: Monoid<T>, error: Carrier<E>, carrier?: Carrier<Validation<T, E>>) => Monoid<Validation<T, E>>;
+
+### ./structure#validationsOf
+export declare const validationsOf: <T, E>(value: Carrier<T>, error: Carrier<E>) => Carrier<Validation<T, E>>;

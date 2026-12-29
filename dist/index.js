@@ -1,7 +1,9 @@
 /**
  * The Optional and the Result of the family. An optional is a value that is present (`Some`) or absent (`None`). The
  * packages render and Vex use this form. `fromSentinel` and `toSentinel` convert between this form and a sentinel form.
+ *
  * A result is a value (`Ok`) or an error (`Err`). `fromOptional` and `toOptional` convert between the two.
+ * A validation is a value (`Valid`) or all errors (`Invalid`). `collectResults` makes it from a list of results.
  */
 /** The one absent value. */
 export const none = Object.freeze({ tag: "none" });
@@ -18,6 +20,13 @@ export const flatMap = (o, f) => (isSome(o) ? f(o.value) : none);
 export function filter(o, p) {
     return isSome(o) && p(o.value) ? o : none;
 }
+/**
+ * This function joins two optionals. Two present values become the present value of `join`. With one present value, the
+ * result is that optional. With no present value, the result is `none`.
+ *
+ * When `join` is associative, this join is associative too, and `none` is its identity.
+ */
+export const joinOptionals = (a, b, join) => isNone(a) ? b : isNone(b) ? a : some(join(a.value, b.value));
 /** This function gives the present value, or `undefined`. */
 export const unwrap = (o) => (isSome(o) ? o.value : undefined);
 /** This function gives the present value, or `fallback`. */
@@ -67,4 +76,35 @@ export async function tryCatchAsync(f, onError) {
 export const fromOptional = (o, error) => (isSome(o) ? ok(o.value) : err(error));
 /** This function changes a result into an optional: a value becomes `some`, and an error becomes `none`. */
 export const toOptional = (r) => (isOk(r) ? some(r.value) : none);
+/** This function wraps the value of a check that found no error. */
+export const valid = (value) => ({ tag: "valid", value });
+/** This function wraps the errors of a check. There is one error or more. */
+export const invalid = (...errors) => ({ tag: "invalid", errors });
+/** This function tells if a validation is a value. */
+export const isValid = (v) => v.tag === "valid";
+/** This function applies `f` to a value. The errors stay the same. */
+export const mapValidation = (v, f) => (isValid(v) ? valid(f(v.value)) : v);
+/** This function joins two validations. Two values become the value of `join`. Otherwise, the result has the errors of `a` and then the errors of `b`. */
+export const joinValidations = (a, b, join) => {
+    if (isValid(a))
+        return isValid(b) ? valid(join(a.value, b.value)) : b;
+    return isValid(b) ? a : { tag: "invalid", errors: [...a.errors, ...b.errors] };
+};
+/** This function gives the values of a list of results. When one result or more is an error, it gives all errors in the order of the list. */
+export const collectResults = (results) => {
+    const values = [];
+    const errors = [];
+    for (const result of results) {
+        if (isOk(result))
+            values.push(result.value);
+        else
+            errors.push(result.error);
+    }
+    const [first, ...rest] = errors;
+    return errors.length === 0 ? valid(values) : { tag: "invalid", errors: [first, ...rest] };
+};
+/** This function changes a result into a validation: a value becomes `valid`, and an error becomes `invalid`. */
+export const fromResult = (r) => (isOk(r) ? valid(r.value) : invalid(r.error));
+/** This function changes a validation into a result, and keeps all errors. */
+export const toResult = (v) => (isValid(v) ? ok(v.value) : err(v.errors));
 //# sourceMappingURL=index.js.map

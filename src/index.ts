@@ -1,7 +1,9 @@
 /**
  * The Optional and the Result of the family. An optional is a value that is present (`Some`) or absent (`None`). The
  * packages render and Vex use this form. `fromSentinel` and `toSentinel` convert between this form and a sentinel form.
+ *
  * A result is a value (`Ok`) or an error (`Err`). `fromOptional` and `toOptional` convert between the two.
+ * A validation is a value (`Valid`) or all errors (`Invalid`). `collectResults` makes it from a list of results.
  */
 
 /** The absence of a value. */
@@ -45,6 +47,15 @@ export function filter<T>(o: Optional<T>, p: (v: T) => boolean): Optional<T>;
 export function filter<T>(o: Optional<T>, p: (v: T) => boolean): Optional<T> {
   return isSome(o) && p(o.value) ? o : none;
 }
+
+/**
+ * This function joins two optionals. Two present values become the present value of `join`. With one present value, the
+ * result is that optional. With no present value, the result is `none`.
+ *
+ * When `join` is associative, this join is associative too, and `none` is its identity.
+ */
+export const joinOptionals = <T>(a: Optional<T>, b: Optional<T>, join: (x: T, y: T) => T): Optional<T> =>
+  isNone(a) ? b : isNone(b) ? a : some(join(a.value, b.value));
 
 /** This function gives the present value, or `undefined`. */
 export const unwrap = <T>(o: Optional<T>): T | undefined => (isSome(o) ? o.value : undefined);
@@ -144,3 +155,67 @@ export const fromOptional = <T, E>(o: Optional<T>, error: E): Result<T, E> => (i
 
 /** This function changes a result into an optional: a value becomes `some`, and an error becomes `none`. */
 export const toOptional = <T, E>(r: Result<T, E>): Optional<T> => (isOk(r) ? some(r.value) : none);
+
+/** The value of a check that found no error. */
+export type Valid<T> = {
+  /** The mark of a validation with a value. */
+  readonly tag: "valid";
+  /** The value. */
+  readonly value: T;
+};
+
+/** The errors of a check that found one error or more. */
+export type Invalid<E> = {
+  /** The mark of a validation with errors. */
+  readonly tag: "invalid";
+  /** The errors, in the order of the checks. */
+  readonly errors: readonly [E, ...E[]];
+};
+
+/**
+ * A value (`Valid`) or all errors (`Invalid`). It is a functor, and it is not a monad. Thus it has its own name, its own
+ * tags and no `flatMap`.
+ *
+ * In a monad, the join of `a` and `b` agrees with `flatMap(a, (x) => map(b, (y) => join(x, y)))`. Here this law fails.
+ * When `a` has only errors, `flatMap` has no value for its function, so it cannot read the errors of `b`. For
+ * `invalid(1)` and `invalid(2)`, `joinValidations` gives the errors 1 and 2, and `flatMap` gives only 1.
+ *
+ * Use `toResult` for a step that needs the value of the step before it.
+ */
+export type Validation<T, E> = Valid<T> | Invalid<E>;
+
+/** This function wraps the value of a check that found no error. */
+export const valid = <T>(value: T): Valid<T> => ({ tag: "valid", value });
+
+/** This function wraps the errors of a check. There is one error or more. */
+export const invalid = <E>(...errors: readonly [E, ...E[]]): Invalid<E> => ({ tag: "invalid", errors });
+
+/** This function tells if a validation is a value. */
+export const isValid = <T, E>(v: Validation<T, E>): v is Valid<T> => v.tag === "valid";
+
+/** This function applies `f` to a value. The errors stay the same. */
+export const mapValidation = <T, U, E>(v: Validation<T, E>, f: (value: T) => U): Validation<U, E> => (isValid(v) ? valid(f(v.value)) : v);
+
+/** This function joins two validations. Two values become the value of `join`. Otherwise, the result has the errors of `a` and then the errors of `b`. */
+export const joinValidations = <A, B, C, E, F = E>(a: Validation<A, E>, b: Validation<B, F>, join: (x: A, y: B) => C): Validation<C, E | F> => {
+  if (isValid(a)) return isValid(b) ? valid(join(a.value, b.value)) : b;
+  return isValid(b) ? a : { tag: "invalid", errors: [...a.errors, ...b.errors] };
+};
+
+/** This function gives the values of a list of results. When one result or more is an error, it gives all errors in the order of the list. */
+export const collectResults = <T, E>(results: Iterable<Result<T, E>>): Validation<readonly T[], E> => {
+  const values: T[] = [];
+  const errors: E[] = [];
+  for (const result of results) {
+    if (isOk(result)) values.push(result.value);
+    else errors.push(result.error);
+  }
+  const [first, ...rest] = errors;
+  return errors.length === 0 ? valid(values) : { tag: "invalid", errors: [first as E, ...rest] };
+};
+
+/** This function changes a result into a validation: a value becomes `valid`, and an error becomes `invalid`. */
+export const fromResult = <T, E>(r: Result<T, E>): Validation<T, E> => (isOk(r) ? valid(r.value) : invalid(r.error));
+
+/** This function changes a validation into a result, and keeps all errors. */
+export const toResult = <T, E>(v: Validation<T, E>): Result<T, readonly [E, ...E[]]> => (isValid(v) ? ok(v.value) : err(v.errors));

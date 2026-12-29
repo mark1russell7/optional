@@ -28,5 +28,11 @@ describe("the API table", () => {
     expect(all["typeof tryCatchAsync(async () => 1).then"]).toBe("function");
     expect(all['fromOptional(none, "absent")']).toBe('err("absent")');
     expect(all["toOptional(err(1))"]).toBe("none");
+    expect(all["joinOptionals(some(3), some(9), Math.max)"]).toBe("some(9)");
+    expect(all['isValid(invalid("no key"))']).toBe("false");
+    expect(all['JSON.stringify(collectResults([ok(1), err("a"), err("b")]))']).toBe('{"tag":"invalid","errors":["a","b"]}');
+    expect(all['JSON.stringify(joinValidations(invalid("a"), invalid("b"), Math.max))']).toBe('{"tag":"invalid","errors":["a","b"]}');
+    expect(all["JSON.stringify(mapValidation(valid(4), (w) => w * 2))"]).toBe('{"tag":"valid","value":8}');
+    expect(all['JSON.stringify(fromResult(err("a")))']).toBe('{"tag":"invalid","errors":["a"]}');
   });
 });

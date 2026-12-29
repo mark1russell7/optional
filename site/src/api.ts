@@ -1,30 +1,39 @@
 // The API table of the README, with one live example for each export. The page calls each example
 // with the functions of the package and shows the result.
 import {
+  collectResults,
   err,
   filter,
   flatMap,
   flatMapResult,
   fromNullable,
   fromOptional,
+  fromResult,
   fromSentinel,
   getOkOr,
   getOr,
+  invalid,
   isErr,
   isNone,
   isOk,
   isSome,
+  isValid,
+  joinOptionals,
+  joinValidations,
   map,
   mapErr,
   mapResult,
+  mapValidation,
   none,
   ok,
   some,
   toOptional,
+  toResult,
   toSentinel,
   tryCatch,
   tryCatchAsync,
   unwrap,
+  valid,
   type Optional,
   type Result,
 } from "@mark1russell7/optional";
@@ -72,6 +81,14 @@ export const API: readonly ApiRow[] = [
     examples: [
       { code: "map(some(4), (w) => w * 2)", run: () => map(some(4), (w) => w * 2) },
       { code: "flatMap(some(3), (x) => (x > 5 ? some(x) : none))", run: () => flatMap(some(3), (x) => (x > 5 ? some(x) : none)) },
+    ],
+  },
+  {
+    names: ["joinOptionals(a, b, join)"],
+    what: "Two present values join. With one present value, the result is that value.",
+    examples: [
+      { code: "joinOptionals(some(3), some(9), Math.max)", run: () => joinOptionals(some(3), some(9), Math.max) },
+      { code: "joinOptionals(none, some(9), Math.max)", run: () => joinOptionals(none, some(9), Math.max) },
     ],
   },
   {
@@ -149,6 +166,31 @@ export const API: readonly ApiRow[] = [
     examples: [
       { code: "fromOptional(none, \"absent\")", run: () => fromOptional(none, "absent") },
       { code: "toOptional(err(1))", run: () => toOptional(err(1)) },
+    ],
+  },
+  {
+    names: ["Validation<T, E>", "Valid<T>", "Invalid<E>", "valid(value)", "invalid(...errors)", "isValid(v)"],
+    what: "A value or all errors: { tag: \"valid\", value } or { tag: \"invalid\", errors }.",
+    examples: [
+      { code: "JSON.stringify(valid(4))", run: () => JSON.stringify(valid(4)) },
+      { code: "isValid(invalid(\"no key\"))", run: () => isValid(invalid("no key")) },
+    ],
+  },
+  {
+    names: ["collectResults(results)", "joinValidations(a, b, join)", "mapValidation(v, f)"],
+    what: "All values of a list of results or all errors, the join of two validations, and a function on the value.",
+    examples: [
+      { code: "JSON.stringify(collectResults([ok(1), err(\"a\"), err(\"b\")]))", run: () => JSON.stringify(collectResults([ok(1), err("a"), err("b")])) },
+      { code: "JSON.stringify(joinValidations(invalid(\"a\"), invalid(\"b\"), Math.max))", run: () => JSON.stringify(joinValidations<number, number, number, string>(invalid("a"), invalid("b"), Math.max)) },
+      { code: "JSON.stringify(mapValidation(valid(4), (w) => w * 2))", run: () => JSON.stringify(mapValidation(valid(4), (w) => w * 2)) },
+    ],
+  },
+  {
+    names: ["fromResult(r)", "toResult(v)"],
+    what: "The change between a result and a validation. The result has the list of all errors.",
+    examples: [
+      { code: "JSON.stringify(fromResult(err(\"a\")))", run: () => JSON.stringify(fromResult(err("a"))) },
+      { code: "toResult(invalid(\"a\", \"b\"))", run: () => toResult(invalid("a", "b")) },
     ],
   },
 ];
