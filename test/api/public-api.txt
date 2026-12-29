@@ -6,423 +6,423 @@
 
 ## . (dist/index.d.ts): names
 
-Err: dist/index.d.ts#Err
-None: dist/index.d.ts#None
-Ok: dist/index.d.ts#Ok
-Optional: dist/index.d.ts#Optional
-Result: dist/index.d.ts#Result
-Some: dist/index.d.ts#Some
-err: dist/index.d.ts#err
-filter: dist/index.d.ts#filter
-flatMap: dist/index.d.ts#flatMap
-flatMapResult: dist/index.d.ts#flatMapResult
-fromNullable: dist/index.d.ts#fromNullable
-fromOptional: dist/index.d.ts#fromOptional
-fromSentinel: dist/index.d.ts#fromSentinel
-getOkOr: dist/index.d.ts#getOkOr
-getOr: dist/index.d.ts#getOr
-isErr: dist/index.d.ts#isErr
-isNone: dist/index.d.ts#isNone
-isOk: dist/index.d.ts#isOk
-isSome: dist/index.d.ts#isSome
-map: dist/index.d.ts#map
-mapErr: dist/index.d.ts#mapErr
-mapResult: dist/index.d.ts#mapResult
-none: dist/index.d.ts#none
-ok: dist/index.d.ts#ok
-some: dist/index.d.ts#some
-toOptional: dist/index.d.ts#toOptional
-toSentinel: dist/index.d.ts#toSentinel
-tryCatch: dist/index.d.ts#tryCatch
-tryCatchAsync: dist/index.d.ts#tryCatchAsync
-unwrap: dist/index.d.ts#unwrap
+Err: .#Err
+None: .#None
+Ok: .#Ok
+Optional: .#Optional
+Result: .#Result
+Some: .#Some
+err: .#err
+filter: .#filter
+flatMap: .#flatMap
+flatMapResult: .#flatMapResult
+fromNullable: .#fromNullable
+fromOptional: .#fromOptional
+fromSentinel: .#fromSentinel
+getOkOr: .#getOkOr
+getOr: .#getOr
+isErr: .#isErr
+isNone: .#isNone
+isOk: .#isOk
+isSome: .#isSome
+map: .#map
+mapErr: .#mapErr
+mapResult: .#mapResult
+none: .#none
+ok: .#ok
+some: .#some
+toOptional: .#toOptional
+toSentinel: .#toSentinel
+tryCatch: .#tryCatch
+tryCatchAsync: .#tryCatchAsync
+unwrap: .#unwrap
 
 ## ./read (dist/read.d.ts): names
 
-DEFAULT_JSON_DEPTH: dist/read.d.ts#DEFAULT_JSON_DEPTH
-DecodeError: dist/read.d.ts#DecodeError
-Decoded: dist/read.d.ts#Decoded
-DecodedFields: dist/read.d.ts#DecodedFields
-Decoder: dist/read.d.ts#Decoder
-Fields: dist/read.d.ts#Fields
-FieldsOptions: dist/read.d.ts#FieldsOptions
-JsonOptions: dist/read.d.ts#JsonOptions
-JsonValue: dist/read.d.ts#JsonValue
-Path: dist/read.d.ts#Path
-Reader: dist/read.d.ts#Reader
-Shape: dist/read.d.ts#Shape
-UNSAFE_KEYS: dist/read.d.ts#UNSAFE_KEYS
-ValueKind: dist/read.d.ts#ValueKind
-arrayOf: dist/read.d.ts#arrayOf
-booleanOf: dist/read.d.ts#booleanOf
-checkFields: dist/read.d.ts#checkFields
-decodeAbsentOr: dist/read.d.ts#decodeAbsentOr
-decodeArray: dist/read.d.ts#decodeArray
-decodeBoolean: dist/read.d.ts#decodeBoolean
-decodeError: dist/read.d.ts#decodeError
-decodeFields: dist/read.d.ts#decodeFields
-decodeHttpTime: dist/read.d.ts#decodeHttpTime
-decodeJson: dist/read.d.ts#decodeJson
-decodeNumber: dist/read.d.ts#decodeNumber
-decodeOneOf: dist/read.d.ts#decodeOneOf
-decodeOptional: dist/read.d.ts#decodeOptional
-decodePattern: dist/read.d.ts#decodePattern
-decodeRecord: dist/read.d.ts#decodeRecord
-decodeText: dist/read.d.ts#decodeText
-decodeTime: dist/read.d.ts#decodeTime
-decodeUniqueList: dist/read.d.ts#decodeUniqueList
-decoderOf: dist/read.d.ts#decoderOf
-fieldOf: dist/read.d.ts#fieldOf
-formatPointer: dist/read.d.ts#formatPointer
-httpTimeOf: dist/read.d.ts#httpTimeOf
-isPlainObject: dist/read.d.ts#isPlainObject
-isRecord: dist/read.d.ts#isRecord
-isUnsafeKey: dist/read.d.ts#isUnsafeKey
-jsonDecoder: dist/read.d.ts#jsonDecoder
-kindOf: dist/read.d.ts#kindOf
-numberOf: dist/read.d.ts#numberOf
-parsePointer: dist/read.d.ts#parsePointer
-pathText: dist/read.d.ts#pathText
-readArray: dist/read.d.ts#readArray
-readBoolean: dist/read.d.ts#readBoolean
-readHttpTime: dist/read.d.ts#readHttpTime
-readNumber: dist/read.d.ts#readNumber
-readPointer: dist/read.d.ts#readPointer
-readRecord: dist/read.d.ts#readRecord
-readStep: dist/read.d.ts#readStep
-readText: dist/read.d.ts#readText
-readTime: dist/read.d.ts#readTime
-recordOf: dist/read.d.ts#recordOf
-textOf: dist/read.d.ts#textOf
-timeOf: dist/read.d.ts#timeOf
+DEFAULT_JSON_DEPTH: ./read#DEFAULT_JSON_DEPTH
+DecodeError: ./read#DecodeError
+Decoded: ./read#Decoded
+DecodedFields: ./read#DecodedFields
+Decoder: ./read#Decoder
+Fields: ./read#Fields
+FieldsOptions: ./read#FieldsOptions
+JsonOptions: ./read#JsonOptions
+JsonValue: ./read#JsonValue
+Path: ./read#Path
+Reader: ./read#Reader
+Shape: ./read#Shape
+UNSAFE_KEYS: ./read#UNSAFE_KEYS
+ValueKind: ./read#ValueKind
+arrayOf: ./read#arrayOf
+booleanOf: ./read#booleanOf
+checkFields: ./read#checkFields
+decodeAbsentOr: ./read#decodeAbsentOr
+decodeArray: ./read#decodeArray
+decodeBoolean: ./read#decodeBoolean
+decodeError: ./read#decodeError
+decodeFields: ./read#decodeFields
+decodeHttpTime: ./read#decodeHttpTime
+decodeJson: ./read#decodeJson
+decodeNumber: ./read#decodeNumber
+decodeOneOf: ./read#decodeOneOf
+decodeOptional: ./read#decodeOptional
+decodePattern: ./read#decodePattern
+decodeRecord: ./read#decodeRecord
+decodeText: ./read#decodeText
+decodeTime: ./read#decodeTime
+decodeUniqueList: ./read#decodeUniqueList
+decoderOf: ./read#decoderOf
+fieldOf: ./read#fieldOf
+formatPointer: ./read#formatPointer
+httpTimeOf: ./read#httpTimeOf
+isPlainObject: ./read#isPlainObject
+isRecord: ./read#isRecord
+isUnsafeKey: ./read#isUnsafeKey
+jsonDecoder: ./read#jsonDecoder
+kindOf: ./read#kindOf
+numberOf: ./read#numberOf
+parsePointer: ./read#parsePointer
+pathText: ./read#pathText
+readArray: ./read#readArray
+readBoolean: ./read#readBoolean
+readHttpTime: ./read#readHttpTime
+readNumber: ./read#readNumber
+readPointer: ./read#readPointer
+readRecord: ./read#readRecord
+readStep: ./read#readStep
+readText: ./read#readText
+readTime: ./read#readTime
+recordOf: ./read#recordOf
+textOf: ./read#textOf
+timeOf: ./read#timeOf
 
 ## ./schema (dist/schema.d.ts): names
 
-ANNOTATION_KEYWORDS: dist/schema.d.ts#ANNOTATION_KEYWORDS
-JsonSchema: dist/schema.d.ts#JsonSchema
-SUPPORTED_KEYWORDS: dist/schema.d.ts#SUPPORTED_KEYWORDS
-SchemaChecker: dist/schema.d.ts#SchemaChecker
-SchemaError: dist/schema.d.ts#SchemaError
-SchemaOptions: dist/schema.d.ts#SchemaOptions
-SchemaProblem: dist/schema.d.ts#SchemaProblem
-SchemaRefusal: dist/schema.d.ts#SchemaRefusal
-UNSUPPORTED_KEYWORDS: dist/schema.d.ts#UNSUPPORTED_KEYWORDS
-checkSchema: dist/schema.d.ts#checkSchema
-pointerText: dist/schema.d.ts#pointerText
-schemaChecker: dist/schema.d.ts#schemaChecker
-schemaDecoder: dist/schema.d.ts#schemaDecoder
+ANNOTATION_KEYWORDS: ./schema#ANNOTATION_KEYWORDS
+JsonSchema: ./schema#JsonSchema
+SUPPORTED_KEYWORDS: ./schema#SUPPORTED_KEYWORDS
+SchemaChecker: ./schema#SchemaChecker
+SchemaError: ./schema#SchemaError
+SchemaOptions: ./schema#SchemaOptions
+SchemaProblem: ./schema#SchemaProblem
+SchemaRefusal: ./schema#SchemaRefusal
+UNSUPPORTED_KEYWORDS: ./schema#UNSUPPORTED_KEYWORDS
+checkSchema: ./schema#checkSchema
+pointerText: ./schema#pointerText
+schemaChecker: ./schema#schemaChecker
+schemaDecoder: ./schema#schemaDecoder
 
 ## Declarations
 
-### dist/index.d.ts#Err
+### .#Err
 export type Err<E> = {
     readonly tag: "err";
     readonly error: E;
 };
 
-### dist/index.d.ts#None
+### .#None
 export type None = {
     readonly tag: "none";
 };
 
-### dist/index.d.ts#Ok
+### .#Ok
 export type Ok<T> = {
     readonly tag: "ok";
     readonly value: T;
 };
 
-### dist/index.d.ts#Optional
+### .#Optional
 export type Optional<T> = None | Some<T>;
 
-### dist/index.d.ts#Result
+### .#Result
 export type Result<T, E> = Ok<T> | Err<E>;
 
-### dist/index.d.ts#Some
+### .#Some
 export type Some<T> = {
     readonly tag: "some";
     readonly value: T;
 };
 
-### dist/index.d.ts#err
+### .#err
 export declare const err: <E>(error: E) => Err<E>;
 
-### dist/index.d.ts#filter
+### .#filter
 export declare function filter<T, S extends T>(o: Optional<T>, p: (v: T) => v is S): Optional<S>;
 export declare function filter<T>(o: Optional<T>, p: (v: T) => boolean): Optional<T>;
 
-### dist/index.d.ts#flatMap
+### .#flatMap
 export declare const flatMap: <T, U>(o: Optional<T>, f: (v: T) => Optional<U>) => Optional<U>;
 
-### dist/index.d.ts#flatMapResult
+### .#flatMapResult
 export declare const flatMapResult: <T, U, E, F = E>(r: Result<T, E>, f: (v: T) => Result<U, F>) => Result<U, E | F>;
 
-### dist/index.d.ts#fromNullable
+### .#fromNullable
 export declare const fromNullable: <T>(value: T | null | undefined) => Optional<NonNullable<T>>;
 
-### dist/index.d.ts#fromOptional
+### .#fromOptional
 export declare const fromOptional: <T, E>(o: Optional<T>, error: E) => Result<T, E>;
 
-### dist/index.d.ts#fromSentinel
+### .#fromSentinel
 export declare const fromSentinel: <T, S>(value: T | S, sentinel: S) => Optional<T>;
 
-### dist/index.d.ts#getOkOr
+### .#getOkOr
 export declare const getOkOr: <T, U, E>(r: Result<T, E>, fallback: U) => T | U;
 
-### dist/index.d.ts#getOr
+### .#getOr
 export declare const getOr: <T, U>(o: Optional<T>, fallback: U) => T | U;
 
-### dist/index.d.ts#isErr
+### .#isErr
 export declare const isErr: <T, E>(r: Result<T, E>) => r is Err<E>;
 
-### dist/index.d.ts#isNone
+### .#isNone
 export declare const isNone: <T>(o: Optional<T>) => o is None;
 
-### dist/index.d.ts#isOk
+### .#isOk
 export declare const isOk: <T, E>(r: Result<T, E>) => r is Ok<T>;
 
-### dist/index.d.ts#isSome
+### .#isSome
 export declare const isSome: <T>(o: Optional<T>) => o is Some<T>;
 
-### dist/index.d.ts#map
+### .#map
 export declare const map: <T, U>(o: Optional<T>, f: (v: T) => U) => Optional<U>;
 
-### dist/index.d.ts#mapErr
+### .#mapErr
 export declare const mapErr: <T, E, F>(r: Result<T, E>, f: (e: E) => F) => Result<T, F>;
 
-### dist/index.d.ts#mapResult
+### .#mapResult
 export declare const mapResult: <T, U, E>(r: Result<T, E>, f: (v: T) => U) => Result<U, E>;
 
-### dist/index.d.ts#none
+### .#none
 export declare const none: None;
 
-### dist/index.d.ts#ok
+### .#ok
 export declare const ok: <T>(value: T) => Ok<T>;
 
-### dist/index.d.ts#some
+### .#some
 export declare const some: <T>(value: T) => Some<T>;
 
-### dist/index.d.ts#toOptional
+### .#toOptional
 export declare const toOptional: <T, E>(r: Result<T, E>) => Optional<T>;
 
-### dist/index.d.ts#toSentinel
+### .#toSentinel
 export declare const toSentinel: <T, S>(o: Optional<T>, sentinel: S) => T | S;
 
-### dist/index.d.ts#tryCatch
+### .#tryCatch
 export declare function tryCatch<T>(f: () => T): Result<T, unknown>;
 export declare function tryCatch<T, E>(f: () => T, onError: (thrown: unknown) => E): Result<T, E>;
 
-### dist/index.d.ts#tryCatchAsync
+### .#tryCatchAsync
 export declare function tryCatchAsync<T>(f: () => T | PromiseLike<T>): Promise<Result<T, unknown>>;
 export declare function tryCatchAsync<T, E>(f: () => T | PromiseLike<T>, onError: (thrown: unknown) => E): Promise<Result<T, E>>;
 
-### dist/index.d.ts#unwrap
+### .#unwrap
 export declare const unwrap: <T>(o: Optional<T>) => T | undefined;
 
-### dist/read.d.ts#DEFAULT_JSON_DEPTH
+### ./read#DEFAULT_JSON_DEPTH
 export declare const DEFAULT_JSON_DEPTH: number;
 
-### dist/read.d.ts#DecodeError
+### ./read#DecodeError
 export interface DecodeError {
     readonly path: Path;
     readonly expected: string;
     readonly found: ValueKind;
 }
 
-### dist/read.d.ts#Decoded
+### ./read#Decoded
 export type Decoded<D> = D extends Decoder<infer T> ? T : never;
 
-### dist/read.d.ts#DecodedFields
+### ./read#DecodedFields
 export type DecodedFields<S extends Shape> = {
     readonly [K in keyof S]: Decoded<S[K]>;
 };
 
-### dist/read.d.ts#Decoder
+### ./read#Decoder
 export type Decoder<T> = (value: unknown) => Result<T, DecodeError>;
 
-### dist/read.d.ts#Fields
+### ./read#Fields
 export type Fields = Readonly<Record<string, unknown>>;
 
-### dist/read.d.ts#FieldsOptions
+### ./read#FieldsOptions
 export interface FieldsOptions {
     readonly unknown?: "ignore" | "refuse";
 }
 
-### dist/read.d.ts#JsonOptions
+### ./read#JsonOptions
 export interface JsonOptions {
     readonly maxDepth?: number;
 }
 
-### dist/read.d.ts#JsonValue
+### ./read#JsonValue
 export type JsonValue = null | boolean | number | string | readonly JsonValue[] | {
     readonly [key: string]: JsonValue;
 };
 
-### dist/read.d.ts#Path
+### ./read#Path
 export type Path = readonly (string | number)[];
 
-### dist/read.d.ts#Reader
+### ./read#Reader
 export type Reader<T> = (value: unknown) => T | undefined;
 
-### dist/read.d.ts#Shape
+### ./read#Shape
 export type Shape = Readonly<Record<string, Decoder<unknown>>>;
 
-### dist/read.d.ts#UNSAFE_KEYS
+### ./read#UNSAFE_KEYS
 export declare const UNSAFE_KEYS: readonly string[];
 
-### dist/read.d.ts#ValueKind
+### ./read#ValueKind
 export type ValueKind = "undefined" | "null" | "array" | "object" | "string" | "number" | "boolean" | "bigint" | "symbol" | "function";
 
-### dist/read.d.ts#arrayOf
+### ./read#arrayOf
 export declare function arrayOf<T>(value: unknown, key: string, item: Reader<T>): readonly T[] | undefined;
 
-### dist/read.d.ts#booleanOf
+### ./read#booleanOf
 export declare function booleanOf(value: unknown, key: string): boolean | undefined;
 
-### dist/read.d.ts#checkFields
+### ./read#checkFields
 export declare function checkFields<S extends Shape>(shape: S, options?: FieldsOptions): (value: unknown) => Result<DecodedFields<S>, readonly DecodeError[]>;
 
-### dist/read.d.ts#decodeAbsentOr
+### ./read#decodeAbsentOr
 export declare function decodeAbsentOr<T>(decoder: Decoder<T>): Decoder<T | undefined>;
 
-### dist/read.d.ts#decodeArray
+### ./read#decodeArray
 export declare function decodeArray<T>(item: Decoder<T>): Decoder<readonly T[]>;
 
-### dist/read.d.ts#decodeBoolean
+### ./read#decodeBoolean
 export declare const decodeBoolean: Decoder<boolean>;
 
-### dist/read.d.ts#decodeError
+### ./read#decodeError
 export declare function decodeError(path: Path, expected: string, value: unknown): DecodeError;
 
-### dist/read.d.ts#decodeFields
+### ./read#decodeFields
 export declare function decodeFields<S extends Shape>(shape: S, options?: FieldsOptions): Decoder<DecodedFields<S>>;
 
-### dist/read.d.ts#decodeHttpTime
+### ./read#decodeHttpTime
 export declare const decodeHttpTime: Decoder<number>;
 
-### dist/read.d.ts#decodeJson
+### ./read#decodeJson
 export declare const decodeJson: Decoder<JsonValue>;
 
-### dist/read.d.ts#decodeNumber
+### ./read#decodeNumber
 export declare const decodeNumber: Decoder<number>;
 
-### dist/read.d.ts#decodeOneOf
+### ./read#decodeOneOf
 export declare function decodeOneOf<const T extends string>(values: readonly T[], expected: string): Decoder<T>;
 
-### dist/read.d.ts#decodeOptional
+### ./read#decodeOptional
 export declare function decodeOptional<T>(decoder: Decoder<T>): Decoder<T | undefined>;
 
-### dist/read.d.ts#decodePattern
+### ./read#decodePattern
 export declare function decodePattern(pattern: string, expected: string): Decoder<string>;
 
-### dist/read.d.ts#decodeRecord
+### ./read#decodeRecord
 export declare const decodeRecord: Decoder<Fields>;
 
-### dist/read.d.ts#decodeText
+### ./read#decodeText
 export declare const decodeText: Decoder<string>;
 
-### dist/read.d.ts#decodeTime
+### ./read#decodeTime
 export declare const decodeTime: Decoder<number>;
 
-### dist/read.d.ts#decodeUniqueList
+### ./read#decodeUniqueList
 export declare function decodeUniqueList<T>(item: Decoder<T>, expected: string, keyOf: (item: T) => string | number): Decoder<readonly T[]>;
 
-### dist/read.d.ts#decoderOf
+### ./read#decoderOf
 export declare function decoderOf<T>(reader: Reader<T>, expected: string): Decoder<T>;
 
-### dist/read.d.ts#fieldOf
+### ./read#fieldOf
 export declare function fieldOf(value: unknown, key: string): unknown;
 
-### dist/read.d.ts#formatPointer
+### ./read#formatPointer
 export declare function formatPointer(path: Path): string;
 
-### dist/read.d.ts#httpTimeOf
+### ./read#httpTimeOf
 export declare function httpTimeOf(value: unknown, key: string): number | undefined;
 
-### dist/read.d.ts#isPlainObject
+### ./read#isPlainObject
 export declare function isPlainObject(value: unknown): value is Fields;
 
-### dist/read.d.ts#isRecord
+### ./read#isRecord
 export declare function isRecord(value: unknown): value is Fields;
 
-### dist/read.d.ts#isUnsafeKey
+### ./read#isUnsafeKey
 export declare function isUnsafeKey(value: unknown): boolean;
 
-### dist/read.d.ts#jsonDecoder
+### ./read#jsonDecoder
 export declare function jsonDecoder(options?: JsonOptions): Decoder<JsonValue>;
 
-### dist/read.d.ts#kindOf
+### ./read#kindOf
 export declare function kindOf(value: unknown): ValueKind;
 
-### dist/read.d.ts#numberOf
+### ./read#numberOf
 export declare function numberOf(value: unknown, key: string): number | undefined;
 
-### dist/read.d.ts#parsePointer
+### ./read#parsePointer
 export declare function parsePointer(pointer: unknown): readonly string[] | undefined;
 
-### dist/read.d.ts#pathText
+### ./read#pathText
 export declare function pathText(path: Path): string;
 
-### dist/read.d.ts#readArray
+### ./read#readArray
 export declare function readArray<T>(value: unknown, item: Reader<T>): readonly T[] | undefined;
 
-### dist/read.d.ts#readBoolean
+### ./read#readBoolean
 export declare function readBoolean(value: unknown): boolean | undefined;
 
-### dist/read.d.ts#readHttpTime
+### ./read#readHttpTime
 export declare function readHttpTime(value: unknown): number | undefined;
 
-### dist/read.d.ts#readNumber
+### ./read#readNumber
 export declare function readNumber(value: unknown): number | undefined;
 
-### dist/read.d.ts#readPointer
+### ./read#readPointer
 export declare function readPointer(document: unknown, pointer: unknown): unknown;
 
-### dist/read.d.ts#readRecord
+### ./read#readRecord
 export declare function readRecord(value: unknown): Fields | undefined;
 
-### dist/read.d.ts#readStep
+### ./read#readStep
 export declare function readStep(value: unknown, step: string): unknown;
 
-### dist/read.d.ts#readText
+### ./read#readText
 export declare function readText(value: unknown): string | undefined;
 
-### dist/read.d.ts#readTime
+### ./read#readTime
 export declare function readTime(value: unknown): number | undefined;
 
-### dist/read.d.ts#recordOf
+### ./read#recordOf
 export declare function recordOf(value: unknown, key: string): Fields | undefined;
 
-### dist/read.d.ts#textOf
+### ./read#textOf
 export declare function textOf(value: unknown, key: string): string | undefined;
 
-### dist/read.d.ts#timeOf
+### ./read#timeOf
 export declare function timeOf(value: unknown, key: string): number | undefined;
 
-### dist/schema.d.ts#ANNOTATION_KEYWORDS
+### ./schema#ANNOTATION_KEYWORDS
 export declare const ANNOTATION_KEYWORDS: readonly string[];
 
-### dist/schema.d.ts#JsonSchema
+### ./schema#JsonSchema
 export type JsonSchema = boolean | Fields;
 
-### dist/schema.d.ts#SUPPORTED_KEYWORDS
+### ./schema#SUPPORTED_KEYWORDS
 export declare const SUPPORTED_KEYWORDS: readonly string[];
 
-### dist/schema.d.ts#SchemaChecker
+### ./schema#SchemaChecker
 export type SchemaChecker<T = unknown> = (value: unknown) => Result<T, readonly SchemaError[]>;
 
-### dist/schema.d.ts#SchemaError
+### ./schema#SchemaError
 export interface SchemaError extends DecodeError {
     readonly pointer: string;
     readonly keyword: string;
     readonly schemaPointer: string;
 }
 
-### dist/schema.d.ts#SchemaOptions
+### ./schema#SchemaOptions
 export interface SchemaOptions {
     readonly schemas?: Readonly<Record<string, unknown>>;
 }
 
-### dist/schema.d.ts#SchemaProblem
+### ./schema#SchemaProblem
 export interface SchemaProblem {
     readonly document: string;
     readonly pointer: string;
@@ -430,7 +430,7 @@ export interface SchemaProblem {
     readonly problem: string;
 }
 
-### dist/schema.d.ts#SchemaRefusal
+### ./schema#SchemaRefusal
 export type SchemaRefusal = {
     readonly tag: "schema";
     readonly problems: readonly SchemaProblem[];
@@ -439,17 +439,17 @@ export type SchemaRefusal = {
     readonly errors: readonly SchemaError[];
 };
 
-### dist/schema.d.ts#UNSUPPORTED_KEYWORDS
+### ./schema#UNSUPPORTED_KEYWORDS
 export declare const UNSUPPORTED_KEYWORDS: Readonly<Record<string, string>>;
 
-### dist/schema.d.ts#checkSchema
+### ./schema#checkSchema
 export declare function checkSchema(schema: unknown, value: unknown, options?: SchemaOptions): Result<unknown, SchemaRefusal>;
 
-### dist/schema.d.ts#pointerText
+### ./schema#pointerText
 export declare function pointerText(path: Path): string;
 
-### dist/schema.d.ts#schemaChecker
+### ./schema#schemaChecker
 export declare function schemaChecker<T = unknown>(schema: unknown, options?: SchemaOptions): Result<SchemaChecker<T>, readonly SchemaProblem[]>;
 
-### dist/schema.d.ts#schemaDecoder
+### ./schema#schemaDecoder
 export declare function schemaDecoder<T>(checker: SchemaChecker<T>): Decoder<T>;
