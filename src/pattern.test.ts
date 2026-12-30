@@ -311,7 +311,9 @@ describe("patternBound", () => {
     expect(() => new RegExp("^\\d+\\-\\d+$", "u")).toThrow();
     expect(patternBound("^\\d+\\-\\d+$", false)).toMatchObject({ perCharacter: expect.any(Number) as number });
     expect(patternBound("^[a]+]$", false)).toMatchObject({ perCharacter: expect.any(Number) as number });
-    expect(patternBound("^(?:\\-|-)+$", false)).toContain("two alternatives");
+    // The escape `\-` is the character `-`, so the two repeats of the first pattern share it. The repeats of `-` and `a` share none.
+    expect(patternBound("^\\-+-+$", false)).toContain("a part with no limit comes after a repeat");
+    expect(patternBound("^\\-+a+$", false)).toMatchObject({ perCharacter: expect.any(Number) as number });
     expect(patternBound("^a{,2}$", false)).toContain("{ that starts no repeat");
     expect(patternBound("^\\a$", false)).toContain("escape");
   });
