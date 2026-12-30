@@ -59,7 +59,8 @@ const NOTHING: Part = { kind: "nothing", first: NONE, empty: true, sure: true, p
 const START: Part = { kind: "start", first: NONE, empty: true, sure: false, probe: 1, wide: false };
 const PLACE: Part = { kind: "place", first: NONE, empty: true, sure: false, probe: 1, wide: false };
 
-const character = (first: Characters): Part => ({ kind: "character", first, empty: false, sure: false, probe: 1, wide: true });
+// A set with no sample is a set of other characters. With an empty set, two equal parts look different.
+const character = (first: Characters): Part => ({ kind: "character", first: first === NONE ? REST : first, empty: false, sure: false, probe: 1, wide: true });
 
 function sequence(parts: readonly Part[]): Part {
   if (parts.length === 1) return parts[0] as Part;
@@ -150,10 +151,7 @@ function parse(source: string, unicode: boolean): Part {
     if (large !== undefined) return setOf(large, true);
     const code = take(/\\(?:x[\dA-Fa-f]{2}|u[\dA-Fa-f]{4}|c[A-Za-z])/y);
     // Two escapes of a surrogate pair are one character in the Unicode mode. Each one gives REST, so two parts are safe.
-    if (code !== undefined) {
-      const set = charactersOf(code, unicode, false);
-      return character(set === NONE ? REST : set);
-    }
+    if (code !== undefined) return setOf(code, false);
     const property = unicode ? take(/\\(?:[pP]\{[^}]*\}|u\{[^}]*\})/y) : undefined;
     if (property !== undefined) return setOf(property, true);
     return refuse("it has a back reference, or an escape that the rule does not read");

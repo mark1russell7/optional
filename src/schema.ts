@@ -1422,7 +1422,8 @@ export function schemaDecoder<T>(checker: SchemaChecker<T>): Decoder<T> {
  *
  * @param schema - The schema: a record of keywords or a boolean, as for `schemaChecker`.
  * @param value - The value to check. The result holds the same value, with no copy.
- * @param options - The same options as for `schemaChecker`. They are data too.
+ * @param options - The same options as for `schemaChecker`. They are data too, but do not take them from a remote caller:
+ *   the options select the limits and the rule for patterns.
  * @returns The value, or the reason of the refusal: each problem of the schema, or each error of the value.
  */
 export function checkSchema(schema: unknown, value: unknown, options: SchemaOptions = {}): Result<unknown, SchemaRefusal> {

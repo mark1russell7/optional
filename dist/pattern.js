@@ -33,7 +33,8 @@ const refuse = (reason) => {
 const NOTHING = { kind: "nothing", first: NONE, empty: true, sure: true, probe: 0, wide: false };
 const START = { kind: "start", first: NONE, empty: true, sure: false, probe: 1, wide: false };
 const PLACE = { kind: "place", first: NONE, empty: true, sure: false, probe: 1, wide: false };
-const character = (first) => ({ kind: "character", first, empty: false, sure: false, probe: 1, wide: true });
+// A set with no sample is a set of other characters. With an empty set, two equal parts look different.
+const character = (first) => ({ kind: "character", first: first === NONE ? REST : first, empty: false, sure: false, probe: 1, wide: true });
 function sequence(parts) {
     if (parts.length === 1)
         return parts[0];
@@ -129,10 +130,8 @@ function parse(source, unicode) {
             return setOf(large, true);
         const code = take(/\\(?:x[\dA-Fa-f]{2}|u[\dA-Fa-f]{4}|c[A-Za-z])/y);
         // Two escapes of a surrogate pair are one character in the Unicode mode. Each one gives REST, so two parts are safe.
-        if (code !== undefined) {
-            const set = charactersOf(code, unicode, false);
-            return character(set === NONE ? REST : set);
-        }
+        if (code !== undefined)
+            return setOf(code, false);
         const property = unicode ? take(/\\(?:[pP]\{[^}]*\}|u\{[^}]*\})/y) : undefined;
         if (property !== undefined)
             return setOf(property, true);

@@ -197,6 +197,8 @@ describe("patternBound", () => {
       fc.property(whole, texts, (made, own) => {
         const source = textOf(made);
         const bound = patternBound(source, true);
+        // The old mode permits an escape of each sign and of each character that is not ASCII. The answer is the same.
+        if (!source.includes("\\p")) expect(patternBound(source.replace(/[-é]/g, "\\$&"), false), source).toEqual(bound);
         if (typeof bound === "string") return;
         accepted++;
         if (/[*+]|,\}/.test(source)) repeats++;
@@ -314,6 +316,9 @@ describe("patternBound", () => {
     // The escape `\-` is the character `-`, so the two repeats of the first pattern share it. The repeats of `-` and `a` share none.
     expect(patternBound("^\\-+-+$", false)).toContain("a part with no limit comes after a repeat");
     expect(patternBound("^\\-+a+$", false)).toMatchObject({ perCharacter: expect.any(Number) as number });
+    // The old mode also permits an escape of a character that is not ASCII.
+    expect(patternBound("^\\é+\\é+$", false)).toContain("a part with no limit comes after a repeat");
+    expect(patternBound("^\\é+a+$", false)).toMatchObject({ perCharacter: expect.any(Number) as number });
     expect(patternBound("^a{,2}$", false)).toContain("{ that starts no repeat");
     expect(patternBound("^\\a$", false)).toContain("escape");
   });
