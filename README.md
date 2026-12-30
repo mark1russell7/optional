@@ -114,6 +114,7 @@ The entry `@mark1russell7/optional/read` reads unknown values, for example the v
 | `isRecord(value)` | `true` for an object that is not an array and not `null` |
 | `isPlainObject(value)` | `true` for a record whose prototype is `Object.prototype` or `null`. A class instance, a `Date` and a `Map` give `false`. |
 | `readText`, `readNumber`, `readBoolean`, `readRecord` | A text with no space at its ends (a blank text gives `undefined`), a finite number, a boolean, a record |
+| `readString`, `stringOf`, `decodeString` | A string with no change, for example a password or an edited text. An empty string stays. |
 | `readTime(value)` | The milliseconds of an ISO 8601 text: a date, or a date and a time with a zone. Other texts give `undefined`. |
 | `readHttpTime(value)` | The milliseconds of a date of HTTP (RFC 9110) or of mail and RSS (RFC 5322), for example `Wed, 18 Nov 2026 10:30:00 GMT` |
 | `readArray(value, item)` | The items that the reader `item` reads. The reader drops each other item. |
@@ -121,6 +122,10 @@ The entry `@mark1russell7/optional/read` reads unknown values, for example the v
 | `decodeText`, `decodeNumber`, `decodeBoolean`, `decodeTime`, `decodeHttpTime`, `decodeRecord`, `decoderOf(reader, expected)` | Decoders of one value |
 | `decodeArray(item)`, `decodeFields(shape)`, `decodeOptional(decoder)` | Decoders of an array, of a record and of an optional value |
 | `decodeFields(shape, { unknown: "refuse" })` | A decoder of a record that refuses each field that `shape` does not name. A misspelled key of a file gives an error. |
+| `decodePresentFields(shape, options)` | As `decodeFields`, but an absent field has no key in the record, and an optional key in its type |
+| `present(fields)`, `Present<T>` | A record with no field that is `undefined`, and its type with optional keys. Use it with a result of `checkFields`. |
+| `decodeInteger({ least, most })` | A decoder of a safe integer in a range, for example a count. The error names the range: `an integer of 0 or more`. |
+| `decodeNumberIn({ least, most, above, below })` | A decoder of a finite number in a range. The limits `least` and `most` are in the range, and `above` and `below` are not. |
 | `decodeOneOf(values, expected)` | A decoder of a text that is one of `values`, for example the ids of a table |
 | `readPointer(document, pointer)` | The value that a JSON Pointer (RFC 6901) names, for example `/items/0/id`, or `undefined`. The escapes `~0` and `~1` work. It reads only own fields. |
 | `parsePointer(pointer)`, `formatPointer(path)`, `readStep(value, step)` | The steps of a pointer with the escapes undone, the pointer of a path, and one step of a read. A bad pointer gives `undefined`. |
@@ -128,6 +133,7 @@ The entry `@mark1russell7/optional/read` reads unknown values, for example the v
 | `decodeError(path, expected, value)` | The error of a bad field, for a decoder that examines a rule between fields |
 | `decodePattern(pattern, expected)` | A decoder of a text that agrees with a pattern of JSON Schema (flag `u`, not anchored). It does not change the text. |
 | `decodeAbsentOr(decoder)` | A decoder of a field that can be absent. Only `undefined` is absent: `null` goes to `decoder`. |
+| `decodeNullable(decoder)` | A decoder that gives `null` for `null`. Each other value goes to `decoder`, also `undefined`. |
 | `checkFields(shape, options)` | A check of a record that gives one error for each bad field, not only the first. `decodeFields` gives the first of these errors. |
 | `decodeUniqueList(item, expected, keyOf)` | A decoder of a list with one item or more and no two items with the same key |
 | `decodeJson`, `jsonDecoder({ maxDepth })`, `JsonValue` | A decoder of a JSON value: finite numbers, no lone surrogate, only lists and plain objects, `DEFAULT_JSON_DEPTH` (64) levels or less |
@@ -151,6 +157,8 @@ The entry `@mark1russell7/optional/schema` checks a value against a JSON Schema 
 - The checker reads the schema one time, before the first value. A bad schema gives a list of problems, and no checker.
 - The checker reads the schema as data. It makes no code from a text, so it operates under a content security policy with no `unsafe-eval`.
 - The checker does not fetch a schema. The option `schemas` gives the documents that a `$ref` refers to.
+- For a schema or a value that a different person wrote, use the options `UNTRUSTED_OPTIONS`. They give each check limits, so it always ends in a short time with a `Result` ([Limits](#limits)).
+- The time of `uniqueItems` grows with the size of the list, not with its square. The exception is a list of records that are equal in their first 64 levels or first 10,000 parts.
 - `multipleOf` is exact for decimal numbers, so `0.3` is a multiple of `0.1`. A length counts code points, not UTF-16 units.
 
 | Export | What it does |
@@ -159,8 +167,11 @@ The entry `@mark1russell7/optional/schema` checks a value against a JSON Schema 
 | `SchemaRefusal` | The reason of the refusal: `{ tag: "schema", problems }` for a bad schema, `{ tag: "value", errors }` for a bad value |
 | `schemaChecker(schema, options?)` | A `Result`: a checker, or the problems of the schema. Each problem has its document, JSON Pointer, keyword and words. |
 | `SchemaChecker<T>` | A checker: the value, or a list of `SchemaError`. `T` is a statement of the caller, not a proof. |
+| `SchemaOptions` | The options: `schemas`, `patterns`, `values`, `errors` and the three limits |
+| `UNTRUSTED_OPTIONS` | The options for each schema and value that a different person wrote: the rule `linear` for patterns, the rule `json` for values, and the three limits |
+| `SchemaLimits` | The limits `maxDepth`, `maxSteps` and `maxErrors` |
 | `SchemaError` | A `DecodeError` of the entry `/read`, with three more fields: `pointer`, `keyword` and `schemaPointer` |
-| `schemaDecoder(checker)` | A decoder of the entry `/read`, with the first error of the checker |
+| `schemaDecoder(checker)` | A decoder of the entry `/read`, with the first error of the checker. It stops at that error. |
 | `pointerText(path)` | The JSON Pointer of a path, for example `/lines/0/sku` |
 | `SUPPORTED_KEYWORDS`, `ANNOTATION_KEYWORDS`, `UNSUPPORTED_KEYWORDS` | The keywords that the checker applies, the keywords that refuse no value, and the keywords that it does not support, each with the reason |
 
@@ -178,6 +189,36 @@ if (checker.tag === "ok") checker.value({ lines: [1, 0, "2"] });
 //   { pointer: "/lines/1", keyword: "minimum", ... },
 //   { pointer: "/lines/2", keyword: "type", ... } ] }
 ```
+
+### Limits
+
+With no options, a check has no limits. That is correct for a schema and a value that you trust. For each schema or value that a different person wrote, use the options `UNTRUSTED_OPTIONS`:
+
+```ts
+import { checkSchema, schemaChecker, UNTRUSTED_OPTIONS } from "@mark1russell7/optional/schema";
+
+checkSchema(schema, value, UNTRUSTED_OPTIONS);
+const checker = schemaChecker(schema, { ...UNTRUSTED_OPTIONS, errors: "first", maxSteps: 100_000 });
+```
+
+| Option | Default | `UNTRUSTED_OPTIONS` | What it does |
+|---|---|---|---|
+| `maxDepth` | no limit | 1000 | Limits the levels of a schema, and of a check. Each step into a field is one level. Each step through a `$ref`, an `allOf` or another keyword that holds a schema is one level too. |
+| `maxSteps` | no limit | 10,000,000 | Limits the work of one check. One schema on one place of the value is one step. It also limits the new reads of a record that a program put at more than one address of a schema. |
+| `maxErrors` | no limit | 10,000 | Limits the errors of one check, and the problems of one schema. |
+| `patterns` | `any` | `linear` | With `linear`, the checker refuses a regular expression whose time can grow faster than the text. The refusal is a problem of the schema, with the reason. |
+| `values` | `any` | `json` | With `json`, the check refuses each value that JSON does not have, for example a `Date`, `NaN` or a field with the value `undefined`. |
+| `errors` | `all` | not set | With `first`, the check stops at the first bad field and gives one error. |
+
+A check that gets to a limit stops, and gives a `Result` with one more error. The error has the root as its path, and its `keyword` is the name of the limit. The errors before it are correct, but the list is not complete.
+
+The time to read a schema grows with the size of its text. The rule `linear` needs some seconds for a megabyte of patterns. Thus, limit the size of a text from outside before you parse it.
+
+A value can have more levels than the stack of the program holds. It gives the error of `maxDepth`, also with no options. The checker does not throw a `RangeError` for it.
+
+The rule `any` for values applies the schema to each value as it is. Then `type: "object"` accepts a `Date`, and `minimum` accepts `NaN`. Use `json` for a value that a program made, before `JSON.stringify` writes it.
+
+The rule `linear` reads only the syntax of a pattern. It also refuses some patterns that are fast, for example a pattern with a look behind or a back reference. An unlimited repeat needs a `^` before it, or its place is the end of the pattern.
 
 ### Keywords
 

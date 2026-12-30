@@ -27,4 +27,8 @@ describe("the cases of the speed gate", () => {
     expect(results).toHaveLength(750);
     expect(new Set(results.map((result) => result.tag))).toEqual(new Set(["ok", "err"]));
   });
+
+  it("have a list of records with no two equal records, so the check reads the full list", async () => {
+    expect((await CASES["check that 1500 records are all different"]?.(ROOT))?.run()).toBe("ok");
+  });
 });

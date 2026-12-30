@@ -108,6 +108,14 @@ for (const file of files) {
         it("reads the schema with no problem", () => {
           expect(checker.tag === "err" ? checker.error : []).toEqual([]);
         });
+        it("gives the first of all errors in the mode first", () => {
+          const first = schemaChecker(suiteCase.schema, { errors: "first", ...(suiteCase.externalSchemas === undefined ? {} : { schemas: suiteCase.externalSchemas }) });
+          if (checker.tag === "err" || first.tag === "err") throw new Error("the schema has a problem");
+          for (const { data } of suiteCase.tests) {
+            const [all, one] = [checker.value(data), first.value(data)];
+            expect(one).toEqual(all.tag === "ok" ? all : { tag: "err", error: all.error.slice(0, 1) });
+          }
+        });
         for (const test of suiteCase.tests) {
           it(test.description, () => {
             if (checker.tag === "err") throw new Error("the schema has a problem");

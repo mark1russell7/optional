@@ -77,9 +77,10 @@
       },
       "typed-scripts": {
         "generated": [
-          "dist/**"
+          "dist/**",
+          "test/version-1.11.0/*.js"
         ],
-        "reason": "tsc builds dist/ from src/, which is TypeScript."
+        "reason": "tsc builds dist/ from src/, which is TypeScript. test/version-1.11.0/ has the built files of version 1.11.0, and a test compares each check with them."
       }
     }
   }

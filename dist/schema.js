@@ -6,8 +6,24 @@
  * policy with no `unsafe-eval`. This entry has no dependency, and the other entries do not change.
  */
 import { err, ok } from "./index.js";
-import { isRecord, kindOf } from "./read.js";
-/** The keywords of draft 2020-12 that the checker applies. */
+import { patternBound } from "./pattern.js";
+import { fieldOf, isPlainObject, isRecord, kindOf } from "./read.js";
+/**
+ * The options for a schema or a value that a different person wrote. With them, each check ends in a short time.
+ *
+ * - `values` is `json`, so a check accepts only a value that JSON has.
+ * - `patterns` is `linear`, so no regular expression needs a very long time.
+ * - `maxDepth` is 1000. The stack of Node.js holds more levels, and 64 nested lists through a `$ref` need 127 levels.
+ * - `maxSteps` is 10,000,000. A value of some million fields is below it, and a schema that doubles its work is not.
+ * - `maxErrors` is 10,000. A person reads fewer errors, and the errors of a full list stay below some megabytes.
+ *
+ * To change one of them, spread this record: `{ ...UNTRUSTED_OPTIONS, maxSteps: 100_000 }`.
+ */
+export const UNTRUSTED_OPTIONS = /* @__PURE__ */ Object.freeze({ values: "json", patterns: "linear", maxDepth: 1000, maxSteps: 10_000_000, maxErrors: 10_000 });
+/**
+ * The keywords of draft 2020-12 that the checker applies. The checker also reads the schemas of `definitions`, the name
+ * of `$defs` in older drafts. That word is not a keyword of draft 2020-12, so it is not in the list.
+ */
 export const SUPPORTED_KEYWORDS = [
     "$schema",
     "$id",
@@ -82,6 +98,7 @@ const TYPES = new Set(["null", "boolean", "object", "array", "number", "string",
 function blankPlan(base, document, pointer) {
     return {
         base,
+        other: undefined,
         document,
         pointer,
         tracks: false,
@@ -89,6 +106,7 @@ function blankPlan(base, document, pointer) {
         dynamicRef: undefined,
         dynamicName: undefined,
         type: undefined,
+        typeText: "",
         enum: undefined,
         hasConst: false,
         const: undefined,
@@ -126,6 +144,8 @@ function blankPlan(base, document, pointer) {
         else: undefined,
         unevaluatedItems: undefined,
         unevaluatedProperties: undefined,
+        enumText: undefined,
+        constText: undefined,
     };
 }
 // The parts of a URI reference with no fragment (RFC 3986, appendix B): the scheme, the authority, the path and the query.
@@ -198,20 +218,57 @@ function regexOf(source) {
         }
     }
 }
+// The bound of a pattern that the rule `any` accepts: one read of the text. The time of such a pattern can be longer.
+const READ_ONCE = { fixed: 0, perCharacter: 1 };
+// This function gives the regular expression of a pattern, or the problem of the pattern under the rule of the options.
+function patternOf(registry, source) {
+    const regex = regexOf(source);
+    if (regex === undefined)
+        return "the text of a regular expression";
+    const bound = registry.linear ? patternBound(source, regex.unicode) : READ_ONCE;
+    return typeof bound === "string" ? `a pattern with a linear time, but ${bound}` : { regex, bound };
+}
 const isCount = (value) => typeof value === "number" && Number.isInteger(value) && value >= 0;
 const isNames = (value) => Array.isArray(value) && value.every((name) => typeof name === "string");
-// This function reads one schema and each schema below it. It gives the plan of a record, or the boolean. A problem
-// goes to the registry, and the read continues, so one call gives each problem of a schema.
-function readSchema(registry, raw, parentBase, document, pointer) {
+// This function reads one schema and each schema below it. The schemas that it is in wait in a list, not on the stack of
+// the program, so a deep schema does not fill the stack.
+function readSchema(registry, unread) {
+    const open = [];
+    let reader = schemaReader(registry, unread);
+    let step = reader.next();
+    for (;;) {
+        if (step.done !== true) {
+            open.push(reader);
+            reader = schemaReader(registry, step.value);
+            step = reader.next();
+            continue;
+        }
+        const outer = open.pop();
+        if (outer === undefined)
+            return step.value;
+        reader = outer;
+        step = reader.next(step.value);
+    }
+}
+// The steps of a new read of a shared record. The read makes one more plan, and it looks through the other plans of the record.
+const STEPS_OF_A_NEW_READ = 1000;
+// This function reads one schema. It asks for the node of each schema below it with `yield`. It gives the plan of a
+// record, or the boolean. A problem goes to the registry, and the read continues, so one call gives each problem of a schema.
+function* schemaReader(registry, { raw, base: parentBase, document, pointer, depth }) {
     if (typeof raw === "boolean")
         return raw;
     if (!isRecord(raw)) {
         registry.problems.push({ document, pointer, keyword: "", problem: `a schema is a record or a boolean, not ${kindOf(raw)}` });
         return true;
     }
-    const known = registry.plans.get(raw);
-    if (known !== undefined)
-        return known;
+    // A record that holds itself, with a relative `$id`, has a new address at each level. Its first plan is the plan of each level.
+    const outer = registry.open.get(raw);
+    if (outer !== undefined)
+        return outer;
+    if (depth > registry.maxDepth) {
+        registry.problems.push({ document, pointer, keyword: "maxDepth", problem: `the schema has more than ${registry.maxDepth} levels` });
+        return true;
+    }
     let base = parentBase;
     const bad = (keyword, problem) => {
         registry.problems.push({ document, pointer: `${pointer}/${pointerToken(keyword)}`, keyword, problem });
@@ -230,9 +287,24 @@ function readSchema(registry, raw, parentBase, document, pointer) {
                 registry.roots.set(base, raw);
         }
     }
+    const first = registry.plans.get(raw);
+    const known = planWith(first, base);
+    if (known !== undefined)
+        return known;
+    // A schema that a program made can have one record at a count of addresses that doubles at each level.
+    if (first !== undefined && ++registry.again * STEPS_OF_A_NEW_READ > registry.maxSteps) {
+        if (!registry.problems.some((problem) => problem.keyword === "maxSteps"))
+            registry.problems.push({ document, pointer, keyword: "maxSteps", problem: `the read of the schema has more than ${registry.maxSteps} steps, because it has shared records at too many addresses` });
+        return first;
+    }
     const plan = blankPlan(base, document, pointer);
-    registry.plans.set(raw, plan);
-    const below = (value, ...keys) => readSchema(registry, value, base, document, `${pointer}${pointerText(keys)}`);
+    if (first === undefined)
+        registry.plans.set(raw, plan);
+    else
+        [plan.other, first.other] = [first.other, plan];
+    if (Object.hasOwn(raw, "$id"))
+        registry.open.set(raw, plan);
+    const below = (value, ...keys) => ({ raw: value, base, document, pointer: `${pointer}${pointerText(keys)}`, depth: depth + 1 });
     for (const key of Object.keys(raw)) {
         const value = raw[key];
         switch (key) {
@@ -263,8 +335,10 @@ function readSchema(registry, raw, parentBase, document, pointer) {
                 break;
             case "type": {
                 const names = Array.isArray(value) ? value : [value];
-                if (names.length > 0 && names.every((name) => typeof name === "string" && TYPES.has(name)))
-                    plan.type = names;
+                if (names.length > 0 && names.every((name) => typeof name === "string" && TYPES.has(name))) {
+                    plan.type = [...new Set(names)];
+                    plan.typeText = names.join(" or ");
+                }
                 else
                     bad(key, "a type is one of null, boolean, object, array, number, string and integer, or an array of them");
                 break;
@@ -308,9 +382,9 @@ function readSchema(registry, raw, parentBase, document, pointer) {
                     bad(key, "the value is a number more than 0");
                 break;
             case "pattern": {
-                const regex = typeof value === "string" ? regexOf(value) : undefined;
-                if (regex === undefined)
-                    bad(key, "a pattern is the text of a regular expression");
+                const regex = typeof value === "string" ? patternOf(registry, value) : "the text of a regular expression";
+                if (typeof regex === "string")
+                    bad(key, `a pattern is ${regex}`);
                 else
                     plan.pattern = regex;
                 break;
@@ -343,18 +417,22 @@ function readSchema(registry, raw, parentBase, document, pointer) {
             case "else":
             case "unevaluatedItems":
             case "unevaluatedProperties":
-                plan[key] = below(value, key);
+                plan[key] = yield below(value, key);
                 break;
             case "contentSchema":
                 // An annotation: the checker reads the schema, so each problem of it shows, and applies it to no value.
-                below(value, key);
+                yield below(value, key);
                 break;
             case "allOf":
             case "anyOf":
             case "oneOf":
             case "prefixItems":
-                if (Array.isArray(value) && value.length > 0)
-                    plan[key] = value.map((item, index) => below(item, key, index));
+                if (Array.isArray(value) && value.length > 0) {
+                    const nodes = [];
+                    for (let index = 0; index < value.length; index++)
+                        nodes.push(yield below(value[index], key, index));
+                    plan[key] = nodes;
+                }
                 else
                     bad(key, "the value is an array of one schema or more");
                 break;
@@ -368,7 +446,9 @@ function readSchema(registry, raw, parentBase, document, pointer) {
                     bad(key, "the value is a record of schemas");
                     break;
                 }
-                const entries = Object.keys(value).map((name) => [name, below(value[name], key, name)]);
+                const entries = [];
+                for (const name of Object.keys(value))
+                    entries.push([name, yield below(value[name], key, name)]);
                 if (key === "properties")
                     plan.properties = new Map(entries);
                 else if (key === "dependentSchemas")
@@ -376,9 +456,9 @@ function readSchema(registry, raw, parentBase, document, pointer) {
                 else if (key === "patternProperties") {
                     const patterns = [];
                     for (const [source, node] of entries) {
-                        const regex = regexOf(source);
-                        if (regex === undefined)
-                            bad(key, `the key ${JSON.stringify(source)} is not the text of a regular expression`);
+                        const regex = patternOf(registry, source);
+                        if (typeof regex === "string")
+                            bad(key, `the key ${JSON.stringify(source)} is not ${regex}`);
                         else
                             patterns.push([regex, node, source]);
                     }
@@ -391,7 +471,23 @@ function readSchema(registry, raw, parentBase, document, pointer) {
         }
     }
     plan.tracks = plan.unevaluatedItems !== undefined || plan.unevaluatedProperties !== undefined;
+    registry.open.delete(raw);
     return plan;
+}
+// This function gives the plan of a record at one base URI, from the first plan of the record.
+function planWith(first, base) {
+    let plan = first;
+    while (plan !== undefined && plan.base !== base)
+        plan = plan.other;
+    return plan;
+}
+// This function gives the plan of a schema record at a place with the base URI `base`. A record with an `$id` has its own base.
+function planAt(registry, raw, base) {
+    const first = isRecord(raw) ? registry.plans.get(raw) : undefined;
+    if (first === undefined)
+        return undefined;
+    const id = fieldOf(raw, "$id");
+    return planWith(first, typeof id === "string" ? resolveUri(base, splitFragment(id)[0]) : base);
 }
 // This function finds the schema of an address and a fragment. A fragment is empty, a JSON Pointer or the name of an anchor.
 function findSchema(registry, address, fragment) {
@@ -400,12 +496,13 @@ function findSchema(registry, address, fragment) {
     if (!registry.roots.has(address))
         return undefined;
     let current = registry.roots.get(address);
+    // The address of a record is its own base URI, or the base URI of the place that holds the record.
+    let plan = (isRecord(current) ? planWith(registry.plans.get(current), address) : undefined) ?? planAt(registry, current, address);
     // The base URI, the document and the JSON Pointer in the document of the last schema record on the way.
     let base = address;
     let document = address;
     let pointer = "";
     for (const token of fragment === "" ? [] : fragment.slice(1).split("/")) {
-        const plan = isRecord(current) ? registry.plans.get(current) : undefined;
         if (plan !== undefined)
             [base, document, pointer] = [plan.base, plan.document, plan.pointer];
         const key = token.replaceAll("~1", "/").replaceAll("~0", "~");
@@ -416,13 +513,14 @@ function findSchema(registry, address, fragment) {
         else
             return undefined;
         pointer += `/${token}`;
+        plan = planAt(registry, current, base);
     }
     if (typeof current === "boolean")
         return current;
     if (!isRecord(current))
         return undefined;
     // The target can be a record that no keyword of the specification holds, for example a value of `examples`. It is read now.
-    return registry.plans.get(current) ?? readSchema(registry, current, base, document, pointer);
+    return plan ?? readSchema(registry, { raw: current, base, document, pointer, depth: 1 });
 }
 // This function gives each reference its target. The list of references grows when a target is read for the first time.
 function linkReferences(registry) {
@@ -467,22 +565,33 @@ function* samePlace(plan) {
 function findLoops(registry) {
     const open = new Set();
     const closed = new Set();
-    const visit = (plan) => {
+    // The walk keeps its own list of the open plans, so a long chain of references does not fill the stack.
+    const walk = [];
+    const enter = (plan) => {
         open.add(plan);
-        for (const next of samePlace(plan)) {
-            if (typeof next !== "object" || closed.has(next))
-                continue;
-            if (!open.has(next))
-                visit(next);
-            else
-                registry.problems.push({ document: next.document, pointer: next.pointer, keyword: "$ref", problem: "the schema refers to itself with no step into the value, so a check never ends" });
-        }
-        open.delete(plan);
-        closed.add(plan);
+        walk.push({ plan, next: samePlace(plan) });
     };
-    for (const plan of registry.plans.values())
-        if (!closed.has(plan))
-            visit(plan);
+    const search = (start) => {
+        if (!closed.has(start))
+            enter(start);
+        for (let top = walk.at(-1); top !== undefined; top = walk.at(-1)) {
+            const { done, value: next } = top.next.next();
+            if (done === true) {
+                walk.pop();
+                open.delete(top.plan);
+                closed.add(top.plan);
+            }
+            else if (typeof next === "object" && !closed.has(next)) {
+                if (!open.has(next))
+                    enter(next);
+                else
+                    registry.problems.push({ document: next.document, pointer: next.pointer, keyword: "$ref", problem: "the schema refers to itself with no step into the value, so a check never ends" });
+            }
+        }
+    };
+    for (const first of registry.plans.values())
+        for (let plan = first; plan !== undefined; plan = plan.other)
+            search(plan);
 }
 const stepOf = (up, word, key) => ({ up, word, key });
 const blankSeen = () => ({ all: false, count: 0, keys: undefined, tried: undefined });
@@ -496,6 +605,29 @@ function addSeen(target, source) {
             target.keys.add(key);
     }
 }
+// The end of a check at a limit. The checker throws it out of all its levels, and gives an error in its place.
+class Stop {
+    limit;
+    // The number of the limit, when it is not the number of the options.
+    most;
+    constructor(limit, most) {
+        this.limit = limit;
+        this.most = most;
+    }
+}
+function spend(run, steps) {
+    run.steps -= steps;
+    if (run.steps < 0)
+        throw new Stop("maxSteps");
+}
+// The steps of a loop with little work at each turn, for example the read of the names of a record.
+const smallSteps = (count) => count >>> 4;
+// This function tells if a pattern matches a text. It first counts the steps of the bound of the pattern. The count can be
+// larger than 32 bits, so it does not use `smallSteps`.
+function matches(run, pattern, text) {
+    spend(run, Math.floor((pattern.bound.fixed + pattern.bound.perCharacter * text.length) / 16));
+    return pattern.regex.test(text);
+}
 function fault(at, from, keyword, ownStep, expected, found, key) {
     // The trail goes from the field up to the root, so the path is made in the reverse order. A missing field `key` is the last part.
     const path = key === undefined ? [] : [key];
@@ -507,28 +639,113 @@ function fault(at, from, keyword, ownStep, expected, found, key) {
         schemaPointer = `/${step.word}${step.key === undefined ? "" : `/${pointerToken(step.key)}`}${schemaPointer}`;
     return { path, expected, found, pointer: pointerText(path), keyword, schemaPointer };
 }
-// This function tells if two JSON values are equal. The order of the fields of a record does not count.
-function sameValue(a, b) {
+// This function adds one error to a list of the check.
+function hold(run, errors, error) {
+    spend(run, smallSteps(error.pointer.length + error.schemaPointer.length));
+    errors.push(error);
+    run.held++;
+}
+// This function tells if a schema that refuses the value ends its check. It ends with no list of errors, and with full lists.
+const isFull = (run, errors) => errors === undefined || run.held >= run.limits.maxErrors;
+// The most levels of a comparison with no limit. A value with more levels is a value that holds itself.
+const MOST_COMPARED_LEVELS = 100_000;
+// This function tells if two JSON values are equal. The order of the fields of a record does not count. The levels that it
+// is in wait in a list, not on the stack of the program, so a deep value does not fill the stack.
+function sameValue(run, a, b) {
     if (a === b)
         return true;
-    if (typeof a !== "object" || typeof b !== "object" || a === null || b === null)
+    if (!isPair(a, b))
         return false;
-    if (Array.isArray(a) || Array.isArray(b)) {
-        return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, index) => sameValue(item, b[index]));
+    const most = Math.min(run.limits.maxDepth - run.depth + 1, MOST_COMPARED_LEVELS);
+    const open = [];
+    let pair = comparedOf(run, a, b);
+    while (pair !== undefined) {
+        if (open.length >= most)
+            throw new Stop("maxDepth", most === MOST_COMPARED_LEVELS ? most : undefined);
+        if (pair.next === pair.count) {
+            pair = open.pop();
+            if (pair === undefined)
+                return true;
+            continue;
+        }
+        const key = pair.names === undefined ? pair.next : pair.names[pair.next];
+        pair.next++;
+        if (pair.names !== undefined && !Object.hasOwn(pair.right, key))
+            return false;
+        const [left, right] = [pair.left[key], pair.right[key]];
+        if (left === right)
+            continue;
+        if (!isPair(left, right))
+            return false;
+        open.push(pair);
+        pair = comparedOf(run, left, right);
     }
-    const keys = Object.keys(a);
-    const [left, right] = [a, b];
-    return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(right, key) && sameValue(left[key], right[key]));
+    return false;
 }
-// This function tells if each item of an array is different from each other item.
-function allDifferent(items) {
+// This function starts the comparison of two lists or two records. A different kind or a different count gives `undefined`.
+function comparedOf(run, left, right) {
+    spend(run, 1);
+    const names = Array.isArray(left) ? undefined : Object.keys(left);
+    const count = names?.length ?? left.length;
+    if (Array.isArray(right) !== (names === undefined) || count !== (names === undefined ? right.length : Object.keys(right).length))
+        return undefined;
+    spend(run, smallSteps(count));
+    return { left: left, right: right, names, count, next: 0 };
+}
+// This function tells if two values are each a list or a record.
+const isPair = (a, b) => typeof a === "object" && typeof b === "object" && a !== null && b !== null;
+// The most levels and the most parts of a value that its text holds.
+const MOST_TEXT_LEVELS = 64;
+const MOST_TEXT_PARTS = 10_000;
+// This function gives a text of a value. Two equal values have the same text, also when the order of their fields is
+// different. The text reads only the first levels and the first parts: a deep value does not fill the stack, and a value
+// that holds one record many times does not double the text at each level.
+function textOfValue(run, value, level, read) {
+    if (typeof value === "string") {
+        spend(run, smallSteps(value.length));
+        return `${value.length}:${value}`;
+    }
+    if (typeof value !== "object" || value === null)
+        return typeof value === "function" ? "function" : String(value);
+    if (level > MOST_TEXT_LEVELS || read.parts > MOST_TEXT_PARTS)
+        return "...";
+    spend(run, 1);
+    if (Array.isArray(value)) {
+        const length = Math.min(value.length, MOST_TEXT_PARTS);
+        spend(run, smallSteps(length));
+        let text = `[${value.length}:`;
+        for (let index = 0; index < length && ++read.parts <= MOST_TEXT_PARTS; index++)
+            text += `${textOfValue(run, value[index], level + 1, read)},`;
+        return `${text}]`;
+    }
+    const keys = Object.keys(value).sort();
+    spend(run, smallSteps(keys.length));
+    let text = `{${keys.length}:`;
+    for (const key of keys) {
+        if (++read.parts > MOST_TEXT_PARTS)
+            break;
+        text += `${textOfValue(run, key, level, read)}=${textOfValue(run, value[key], level + 1, read)},`;
+    }
+    return `${text}}`;
+}
+// This function tells if each item of an array is different from each other item. It compares two records or lists only
+// when their texts are the same, so the count of comparisons does not grow with the square of the items.
+function allDifferent(run, items) {
+    spend(run, smallSteps(items.length));
     const plain = new Set();
-    const deep = [];
+    const deep = new Map();
     for (const item of items) {
         if (typeof item === "object" && item !== null) {
-            if (deep.some((other) => sameValue(other, item)))
-                return false;
-            deep.push(item);
+            const text = textOfValue(run, item, 1, { parts: 0 });
+            const others = deep.get(text);
+            if (others === undefined)
+                deep.set(text, [item]);
+            else {
+                for (const other of others)
+                    if (sameValue(run, other, item))
+                        return false;
+                others.push(item);
+            }
         }
         else {
             if (plain.has(item))
@@ -582,299 +799,581 @@ function isType(type, value) {
             return typeof value === type;
     }
 }
-// This function gives the text of a value of the schema for an error, or `undefined` for a long text.
+// The most characters of a value of the schema in an error.
+const MOST_SHORT_TEXT = 60;
+// This function gives the text of a value of the schema for an error, or an empty text for a long text. It counts the
+// parts first, so a large value makes no large text.
 function shortText(value) {
+    const open = [value];
+    for (let count = 0; open.length > 0; count++) {
+        const part = open.pop();
+        if (count === MOST_SHORT_TEXT || typeof part === "bigint" || (typeof part === "string" && part.length > MOST_SHORT_TEXT))
+            return "";
+        if (typeof part !== "object" || part === null)
+            continue;
+        const parts = Array.isArray(part) ? part : Object.values(part);
+        if (parts.length > MOST_SHORT_TEXT)
+            return "";
+        open.push(...parts);
+    }
     const text = JSON.stringify(value);
-    return text !== undefined && text.length <= 60 ? text : undefined;
+    return text !== undefined && text.length <= MOST_SHORT_TEXT ? text : "";
+}
+function enumWords(plan, values) {
+    const text = (plan.enumText ??= shortText(values));
+    return text === "" ? `one of the ${values.length} values of the schema` : `one of ${text.slice(1, -1)}`;
+}
+function constWords(plan) {
+    const text = (plan.constText ??= shortText(plan.const));
+    return text === "" ? "the constant of the schema" : text;
+}
+// This function tells if JSON has a value, with each value in it. It adds one error for each value that JSON does not have,
+// until the list is full. The level of the value is `depth`.
+function isJson(run, value, at, depth, errors) {
+    if (value === null || typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value)))
+        return true;
+    if (!Array.isArray(value) && !isPlainObject(value)) {
+        hold(run, errors, fault(at, undefined, "values", false, typeof value === "number" ? "a finite number" : "a JSON value", kindOf(value)));
+        return false;
+    }
+    if (depth > run.limits.maxDepth)
+        throw new Stop("maxDepth");
+    spend(run, 1);
+    const names = Array.isArray(value) ? undefined : Object.keys(value);
+    const count = names?.length ?? value.length;
+    spend(run, smallSteps(count));
+    let valid = true;
+    for (let index = 0; index < count && (valid || !isFull(run, errors)); index++) {
+        const key = names === undefined ? index : names[index];
+        if (!isJson(run, value[key], { up: at, key }, depth + 1, errors))
+            valid = false;
+    }
+    return valid;
 }
 // This function tells if a schema accepts a value. With `errors`, it examines each keyword and adds one error for each
-// bad field. With no `errors`, it stops at the first bad field. When the schema accepts the value, `seen` of the
-// schema above gets the fields and the items that this schema examined.
+// bad field, until the lists are full. With no `errors`, it stops at the first bad field. When the schema accepts the
+// value, `seen` of the schema above gets the fields and the items that this schema examined.
+//
+// Each level of a check has a frame of this function and of one more function on the stack. Thus the keywords are in
+// functions of their own, and a frame holds only the names of its keywords. Each of these functions gives `false` for a
+// value that it refuses. At the first `false` with full lists of errors, or with no list, the check of the plan ends.
 function accepts(node, value, at, from, run, errors, seen) {
+    spend(run, 1);
     if (typeof node === "boolean") {
         if (!node && errors !== undefined)
-            errors.push(fault(at, from, from?.word ?? "false", false, "no value", kindOf(value)));
+            hold(run, errors, fault(at, from, from?.word ?? "false", false, "no value", kindOf(value)));
         return node;
     }
-    const scope = run.scope;
-    const entered = scope[scope.length - 1] !== node.base;
+    if (++run.depth > run.limits.maxDepth)
+        throw new Stop("maxDepth");
+    const entered = run.scope[run.scope.length - 1] !== node.base;
     if (entered)
-        scope.push(node.base);
+        run.scope.push(node.base);
     const local = node.tracks || seen !== undefined ? blankSeen() : undefined;
-    const valid = acceptsPlan(node, value, at, from, run, errors, local);
+    let valid = true;
+    keywords: {
+        if (node.ref !== undefined && !acceptsTarget(node.ref, "$ref", value, at, from, run, errors, local)) {
+            valid = false;
+            if (isFull(run, errors))
+                break keywords;
+        }
+        if (node.dynamicRef !== undefined && !acceptsTarget(dynamicTarget(node, node.dynamicRef, run), "$dynamicRef", value, at, from, run, errors, local)) {
+            valid = false;
+            if (isFull(run, errors))
+                break keywords;
+        }
+        if (!acceptsKind(node, value, at, from, run, errors)) {
+            valid = false;
+            if (isFull(run, errors))
+                break keywords;
+        }
+        if (Array.isArray(value) ? !acceptsList(node, value, at, from, run, errors, local) : isRecord(value) && !acceptsRecord(node, value, at, from, run, errors, local)) {
+            valid = false;
+            if (isFull(run, errors))
+                break keywords;
+        }
+        if (node.dependentSchemas !== undefined && isRecord(value) && !acceptsDependents(node.dependentSchemas, value, at, from, run, errors, local)) {
+            valid = false;
+            if (isFull(run, errors))
+                break keywords;
+        }
+        if (node.allOf !== undefined && !acceptsAllOf(node.allOf, value, at, from, run, errors, local)) {
+            valid = false;
+            if (isFull(run, errors))
+                break keywords;
+        }
+        if (node.anyOf !== undefined && !acceptsOneOf(node.anyOf, "anyOf", value, at, from, run, errors, local)) {
+            valid = false;
+            if (isFull(run, errors))
+                break keywords;
+        }
+        if (node.oneOf !== undefined && !acceptsOneOf(node.oneOf, "oneOf", value, at, from, run, errors, local)) {
+            valid = false;
+            if (isFull(run, errors))
+                break keywords;
+        }
+        if (node.not !== undefined && accepts(node.not, value, undefined, undefined, run, undefined, undefined)) {
+            valid = false;
+            if (refuse(run, errors, value, at, from, "not", "a value that the schema of not refuses"))
+                break keywords;
+        }
+        if (node.if !== undefined && !acceptsChoice(node, node.if, value, at, from, run, errors, local)) {
+            valid = false;
+            if (isFull(run, errors))
+                break keywords;
+        }
+        // These two keywords come last: they read what each other keyword of the record examined. When the record already
+        // fails, the fields of the schemas that failed also count, so the errors do not repeat a bad field.
+        if (node.tracks && local !== undefined && !acceptsRest(node, value, at, from, run, errors, local, valid ? undefined : local.tried))
+            valid = false;
+    }
     if (entered)
-        scope.pop();
-    if (seen !== undefined && local !== undefined) {
-        if (valid)
-            addSeen(seen, local);
-        // A schema that fails gives no annotations. Its fields go only to `tried`, which changes the errors and not the result.
-        else if (errors !== undefined)
-            addSeen((seen.tried ??= blankSeen()), local);
-        if (errors !== undefined && local.tried !== undefined)
-            addSeen((seen.tried ??= blankSeen()), local.tried);
+        run.scope.pop();
+    run.depth--;
+    if (seen !== undefined && local !== undefined)
+        giveSeen(seen, local, valid, run, errors !== undefined);
+    return valid;
+}
+// This function gives the fields and the items of a schema to the schema above it.
+function giveSeen(seen, local, valid, run, collects) {
+    spend(run, smallSteps((local.keys?.size ?? 0) + (local.tried?.keys?.size ?? 0)));
+    if (valid)
+        addSeen(seen, local);
+    // A schema that fails gives no annotations. Its fields go only to `tried`, which changes the errors and not the result.
+    else if (collects)
+        addSeen((seen.tried ??= blankSeen()), local);
+    if (collects && local.tried !== undefined)
+        addSeen((seen.tried ??= blankSeen()), local.tried);
+}
+// This function records one bad field in the list of errors, if there is one. It gives `true` when the check stops.
+function refuse(run, errors, value, at, from, keyword, expected, key) {
+    if (errors !== undefined)
+        hold(run, errors, fault(at, from, keyword, true, expected, key === undefined ? kindOf(value) : "undefined", key));
+    return isFull(run, errors);
+}
+// This function applies the target of a reference. A target that the check is already in, on the same value, is a loop: a
+// `$dynamicRef` can make a loop that the read of the schema does not see, and an object that holds itself makes a loop
+// too. The loop is an error, not a check that never ends.
+function acceptsTarget(target, word, value, at, from, run, errors, local) {
+    if (typeof target === "boolean")
+        return accepts(target, value, at, stepOf(from, word), run, errors, local);
+    spend(run, smallSteps(run.active.length));
+    if (isActive(run, target, value)) {
+        refuse(run, errors, value, at, from, word, "a check that ends, but the schema and the value make a loop");
+        return false;
+    }
+    run.active.push({ plan: target, value });
+    const valid = accepts(target, value, at, stepOf(from, word), run, errors, local);
+    run.active.pop();
+    return valid;
+}
+function isActive(run, plan, value) {
+    for (const entry of run.active)
+        if (entry.plan === plan && Object.is(entry.value, value))
+            return true;
+    return false;
+}
+// This function gives the target of `$dynamicRef`: the anchor of the outermost schema resource of the check that has the name.
+function dynamicTarget(plan, target, run) {
+    if (plan.dynamicName === undefined)
+        return target;
+    spend(run, smallSteps(run.scope.length));
+    for (const base of run.scope) {
+        const outer = run.dynamics.get(`${base}#${plan.dynamicName}`);
+        if (outer !== undefined)
+            return outer;
+    }
+    return target;
+}
+// The keywords of one value with no value in it: `type`, `enum`, `const`, and the keywords of a text and of a number.
+function acceptsKind(plan, value, at, from, run, errors) {
+    let valid = true;
+    if (plan.type !== undefined && !plan.type.some((type) => isType(type, value))) {
+        valid = false;
+        if (refuse(run, errors, value, at, from, "type", plan.typeText))
+            return valid;
+    }
+    if (plan.enum !== undefined) {
+        spend(run, smallSteps(plan.enum.length));
+        if (!plan.enum.some((item) => sameValue(run, item, value))) {
+            valid = false;
+            if (refuse(run, errors, value, at, from, "enum", enumWords(plan, plan.enum)))
+                return valid;
+        }
+    }
+    if (plan.hasConst && !sameValue(run, plan.const, value)) {
+        valid = false;
+        if (refuse(run, errors, value, at, from, "const", constWords(plan)))
+            return valid;
+    }
+    if (typeof value === "string")
+        return acceptsText(plan, value, at, from, run, errors) && valid;
+    return (typeof value !== "number" || !Number.isFinite(value) || acceptsNumber(plan, value, at, from, run, errors)) && valid;
+}
+function acceptsText(plan, value, at, from, run, errors) {
+    let valid = true;
+    if (plan.minLength !== undefined && value.length < plan.minLength * 2) {
+        spend(run, smallSteps(value.length));
+        if (codePoints(value) < plan.minLength) {
+            valid = false;
+            if (refuse(run, errors, value, at, from, "minLength", `a text of ${plan.minLength} characters or more`))
+                return valid;
+        }
+    }
+    if (plan.maxLength !== undefined && value.length > plan.maxLength) {
+        spend(run, smallSteps(value.length));
+        if (codePoints(value) > plan.maxLength) {
+            valid = false;
+            if (refuse(run, errors, value, at, from, "maxLength", `a text of ${plan.maxLength} characters or fewer`))
+                return valid;
+        }
+    }
+    if (plan.pattern !== undefined) {
+        if (!matches(run, plan.pattern, value)) {
+            valid = false;
+            refuse(run, errors, value, at, from, "pattern", `a text that matches ${plan.pattern.regex.source}`);
+        }
     }
     return valid;
 }
-function acceptsPlan(plan, value, at, from, run, errors, local) {
+function acceptsNumber(plan, value, at, from, run, errors) {
     let valid = true;
-    // This function records one bad field. It gives `true` when the check stops at the first bad field.
-    const refuse = (keyword, expected, key) => {
+    // This function records one bad number. It gives `true` when the check stops.
+    const bad = (keyword, expected) => {
         valid = false;
-        if (errors === undefined)
-            return true;
-        errors.push(fault(at, from, keyword, true, expected, key === undefined ? kindOf(value) : "undefined", key));
-        return false;
+        return refuse(run, errors, value, at, from, keyword, expected);
     };
-    // This function applies a schema of the plan to the value or to a part of it. It gives `true` when the check stops.
-    const stop = (ok) => {
-        if (ok)
+    if (plan.minimum !== undefined && value < plan.minimum && bad("minimum", `a number of ${plan.minimum} or more`))
+        return false;
+    if (plan.maximum !== undefined && value > plan.maximum && bad("maximum", `a number of ${plan.maximum} or less`))
+        return false;
+    if (plan.exclusiveMinimum !== undefined && value <= plan.exclusiveMinimum && bad("exclusiveMinimum", `a number more than ${plan.exclusiveMinimum}`))
+        return false;
+    if (plan.exclusiveMaximum !== undefined && value >= plan.exclusiveMaximum && bad("exclusiveMaximum", `a number less than ${plan.exclusiveMaximum}`))
+        return false;
+    if (plan.multipleOf !== undefined && !isMultiple(value, plan.multipleOf))
+        bad("multipleOf", `a multiple of ${plan.multipleOf}`);
+    return valid;
+}
+// The keywords of a list. This function gives `false` at once when the check stops.
+function acceptsList(plan, items, at, from, run, errors, local) {
+    let valid = acceptsCounts(plan, items, at, from, run, errors);
+    if (!valid && isFull(run, errors))
+        return false;
+    const first = plan.prefixItems === undefined ? 0 : Math.min(plan.prefixItems.length, items.length);
+    for (let index = 0; index < first; index++) {
+        if (accepts(plan.prefixItems[index], items[index], { up: at, key: index }, stepOf(from, "prefixItems", index), run, errors, undefined))
+            continue;
+        if (isFull(run, errors))
             return false;
         valid = false;
-        return errors === undefined;
-    };
-    // This function applies the target of a reference. It gives `true` when the check stops. A target that the check is
-    // already in, on the same value, is a loop: a `$dynamicRef` can make a loop that the read of the schema does not see,
-    // and an object that holds itself makes a loop too. The loop is an error, not a check that never ends.
-    const follow = (target, word) => {
-        if (typeof target === "boolean")
-            return stop(accepts(target, value, at, stepOf(from, word), run, errors, local));
-        if (run.active.some((entry) => entry.plan === target && Object.is(entry.value, value)))
-            return refuse(word, "a check that ends, but the schema and the value make a loop");
-        run.active.push({ plan: target, value });
-        const valid = accepts(target, value, at, stepOf(from, word), run, errors, local);
-        run.active.pop();
-        return stop(valid);
-    };
-    if (plan.ref !== undefined && follow(plan.ref, "$ref"))
-        return false;
-    if (plan.dynamicRef !== undefined) {
-        let target = plan.dynamicRef;
-        if (plan.dynamicName !== undefined) {
-            // The target is the anchor of the outermost schema resource of the check that has the name.
-            for (const base of run.scope) {
-                const outer = run.dynamics.get(`${base}#${plan.dynamicName}`);
-                if (outer !== undefined) {
-                    target = outer;
-                    break;
-                }
-            }
-        }
-        if (follow(target, "$dynamicRef"))
-            return false;
     }
-    if (plan.type !== undefined && !plan.type.some((type) => isType(type, value)) && refuse("type", plan.type.join(" or ")))
-        return false;
-    if (plan.enum !== undefined && !plan.enum.some((item) => sameValue(item, value))) {
-        const list = shortText(plan.enum);
-        if (refuse("enum", list === undefined ? `one of the ${plan.enum.length} values of the schema` : `one of ${list.slice(1, -1)}`))
-            return false;
-    }
-    if (plan.hasConst && !sameValue(plan.const, value) && refuse("const", shortText(plan.const) ?? "the constant of the schema"))
-        return false;
-    if (typeof value === "string") {
-        if (plan.minLength !== undefined && value.length < plan.minLength * 2 && codePoints(value) < plan.minLength) {
-            if (refuse("minLength", `a text of ${plan.minLength} characters or more`))
+    if (local !== undefined)
+        local.count = Math.max(local.count, first);
+    if (plan.items !== undefined) {
+        for (let index = plan.prefixItems?.length ?? 0; index < items.length; index++) {
+            if (accepts(plan.items, items[index], { up: at, key: index }, stepOf(from, "items"), run, errors, undefined))
+                continue;
+            if (isFull(run, errors))
                 return false;
-        }
-        if (plan.maxLength !== undefined && value.length > plan.maxLength && codePoints(value) > plan.maxLength) {
-            if (refuse("maxLength", `a text of ${plan.maxLength} characters or fewer`))
-                return false;
-        }
-        if (plan.pattern !== undefined && !plan.pattern.test(value) && refuse("pattern", `a text that matches ${plan.pattern.source}`))
-            return false;
-    }
-    else if (typeof value === "number" && Number.isFinite(value)) {
-        if (plan.minimum !== undefined && value < plan.minimum && refuse("minimum", `a number of ${plan.minimum} or more`))
-            return false;
-        if (plan.maximum !== undefined && value > plan.maximum && refuse("maximum", `a number of ${plan.maximum} or less`))
-            return false;
-        if (plan.exclusiveMinimum !== undefined && value <= plan.exclusiveMinimum && refuse("exclusiveMinimum", `a number more than ${plan.exclusiveMinimum}`))
-            return false;
-        if (plan.exclusiveMaximum !== undefined && value >= plan.exclusiveMaximum && refuse("exclusiveMaximum", `a number less than ${plan.exclusiveMaximum}`))
-            return false;
-        if (plan.multipleOf !== undefined && !isMultiple(value, plan.multipleOf) && refuse("multipleOf", `a multiple of ${plan.multipleOf}`))
-            return false;
-    }
-    else if (Array.isArray(value)) {
-        const items = value;
-        if (plan.minItems !== undefined && items.length < plan.minItems && refuse("minItems", `${plan.minItems} items or more`))
-            return false;
-        if (plan.maxItems !== undefined && items.length > plan.maxItems && refuse("maxItems", `${plan.maxItems} items or fewer`))
-            return false;
-        if (plan.uniqueItems && !allDifferent(items) && refuse("uniqueItems", "items that are all different"))
-            return false;
-        const first = plan.prefixItems === undefined ? 0 : Math.min(plan.prefixItems.length, items.length);
-        for (let index = 0; index < first; index++) {
-            const node = plan.prefixItems[index];
-            if (stop(accepts(node, items[index], { up: at, key: index }, stepOf(from, "prefixItems", index), run, errors, undefined)))
-                return false;
+            valid = false;
         }
         if (local !== undefined)
-            local.count = Math.max(local.count, first);
-        if (plan.items !== undefined) {
-            for (let index = plan.prefixItems?.length ?? 0; index < items.length; index++) {
-                if (stop(accepts(plan.items, items[index], { up: at, key: index }, stepOf(from, "items"), run, errors, undefined)))
-                    return false;
-            }
-            if (local !== undefined)
-                local.all = true;
-        }
-        if (plan.contains !== undefined) {
-            let count = 0;
-            for (let index = 0; index < items.length; index++) {
-                if (!accepts(plan.contains, items[index], undefined, undefined, run, undefined, undefined))
-                    continue;
-                count++;
-                if (local !== undefined)
-                    (local.keys ??= new Set()).add(index);
-            }
-            const least = plan.minContains ?? 1;
-            if (count < least && refuse(plan.minContains === undefined ? "contains" : "minContains", `${least} items or more that the schema of contains accepts`))
-                return false;
-            if (plan.maxContains !== undefined && count > plan.maxContains && refuse("maxContains", `${plan.maxContains} items or fewer that the schema of contains accepts`))
-                return false;
-        }
+            local.all = true;
     }
-    else if (isRecord(value)) {
-        const keys = Object.keys(value);
-        if (plan.minProperties !== undefined && keys.length < plan.minProperties && refuse("minProperties", `${plan.minProperties} fields or more`))
-            return false;
-        if (plan.maxProperties !== undefined && keys.length > plan.maxProperties && refuse("maxProperties", `${plan.maxProperties} fields or fewer`))
-            return false;
-        if (plan.required !== undefined) {
-            for (const name of plan.required)
-                if (!Object.hasOwn(value, name) && refuse("required", "a value", name))
-                    return false;
-        }
-        if (plan.dependentRequired !== undefined) {
-            for (const [key, names] of plan.dependentRequired) {
-                if (!Object.hasOwn(value, key))
-                    continue;
-                for (const name of names)
-                    if (!Object.hasOwn(value, name) && refuse("dependentRequired", `a value, because the field ${key} is present`, name))
-                        return false;
-            }
-        }
-        if (plan.propertyNames !== undefined) {
-            for (const key of keys)
-                if (stop(accepts(plan.propertyNames, key, { up: at, key }, stepOf(from, "propertyNames"), run, errors, undefined)))
-                    return false;
-        }
-        if (plan.properties !== undefined || plan.patternProperties !== undefined || plan.additionalProperties !== undefined) {
-            for (const key of keys) {
-                let named = false;
-                const property = plan.properties?.get(key);
-                if (property !== undefined) {
-                    named = true;
-                    if (stop(accepts(property, value[key], { up: at, key }, stepOf(from, "properties", key), run, errors, undefined)))
-                        return false;
-                }
-                if (plan.patternProperties !== undefined) {
-                    for (const [regex, node, source] of plan.patternProperties) {
-                        if (!regex.test(key))
-                            continue;
-                        named = true;
-                        if (stop(accepts(node, value[key], { up: at, key }, stepOf(from, "patternProperties", source), run, errors, undefined)))
-                            return false;
-                    }
-                }
-                if (named) {
-                    if (local !== undefined)
-                        (local.keys ??= new Set()).add(key);
-                }
-                else if (plan.additionalProperties !== undefined) {
-                    if (stop(accepts(plan.additionalProperties, value[key], { up: at, key }, stepOf(from, "additionalProperties"), run, errors, undefined)))
-                        return false;
-                }
-            }
-            if (plan.additionalProperties !== undefined && local !== undefined)
-                local.all = true;
-        }
-        if (plan.dependentSchemas !== undefined) {
-            for (const [key, node] of plan.dependentSchemas) {
-                if (Object.hasOwn(value, key) && stop(accepts(node, value, at, stepOf(from, "dependentSchemas", key), run, errors, local)))
-                    return false;
-            }
-        }
+    return (plan.contains === undefined || acceptsContains(plan, plan.contains, items, at, from, run, errors, local)) && valid;
+}
+function acceptsCounts(plan, items, at, from, run, errors) {
+    let valid = true;
+    if (plan.minItems !== undefined && items.length < plan.minItems) {
+        valid = false;
+        if (refuse(run, errors, items, at, from, "minItems", `${plan.minItems} items or more`))
+            return valid;
     }
-    if (plan.allOf !== undefined) {
-        for (let index = 0; index < plan.allOf.length; index++) {
-            if (stop(accepts(plan.allOf[index], value, at, stepOf(from, "allOf", index), run, errors, local)))
-                return false;
-        }
+    if (plan.maxItems !== undefined && items.length > plan.maxItems) {
+        valid = false;
+        if (refuse(run, errors, items, at, from, "maxItems", `${plan.maxItems} items or fewer`))
+            return valid;
     }
-    if (plan.anyOf !== undefined) {
-        // The errors of the schemas show only when no schema accepts the value.
-        const branch = errors === undefined ? undefined : [];
-        let any = false;
-        for (let index = 0; index < plan.anyOf.length; index++) {
-            if (!accepts(plan.anyOf[index], value, at, stepOf(from, "anyOf", index), run, branch, local))
-                continue;
-            any = true;
-            // With no annotations to collect, the first schema that accepts the value ends the keyword.
-            if (local === undefined)
-                break;
-        }
-        if (!any) {
-            if (refuse("anyOf", "a value that a schema of anyOf accepts"))
-                return false;
-            errors?.splice(errors.length - 1, 0, ...(branch ?? []));
-        }
-    }
-    if (plan.oneOf !== undefined) {
-        const branch = errors === undefined ? undefined : [];
-        let count = 0;
-        for (let index = 0; index < plan.oneOf.length && count < 2; index++) {
-            if (accepts(plan.oneOf[index], value, at, stepOf(from, "oneOf", index), run, branch, local))
-                count++;
-        }
-        if (count !== 1) {
-            if (refuse("oneOf", count === 0 ? "a value that one schema of oneOf accepts" : "a value that only one schema of oneOf accepts"))
-                return false;
-            if (count === 0)
-                errors?.splice(errors.length - 1, 0, ...(branch ?? []));
-        }
-    }
-    if (plan.not !== undefined && accepts(plan.not, value, undefined, undefined, run, undefined, undefined) && refuse("not", "a value that the schema of not refuses"))
-        return false;
-    if (plan.if !== undefined) {
-        const word = accepts(plan.if, value, undefined, undefined, run, undefined, local) ? "then" : "else";
-        const node = plan[word];
-        if (node !== undefined && stop(accepts(node, value, at, stepOf(from, word), run, errors, local)))
-            return false;
-    }
-    // These two keywords come last: they read what each other keyword of the record examined. When the record already
-    // fails, the fields of the schemas that failed also count, so the errors do not repeat a bad field.
-    const tried = valid ? undefined : local?.tried;
-    if (local !== undefined && plan.unevaluatedItems !== undefined && Array.isArray(value)) {
-        for (let index = local.all || tried?.all === true ? value.length : Math.max(local.count, tried?.count ?? 0); index < value.length; index++) {
-            if (local.keys?.has(index) === true || tried?.keys?.has(index) === true)
-                continue;
-            if (stop(accepts(plan.unevaluatedItems, value[index], { up: at, key: index }, stepOf(from, "unevaluatedItems"), run, errors, undefined)))
-                return false;
-        }
-        local.all = true;
-    }
-    if (local !== undefined && plan.unevaluatedProperties !== undefined && isRecord(value)) {
-        if (!local.all && tried?.all !== true) {
-            for (const key of Object.keys(value)) {
-                if (local.keys?.has(key) === true || tried?.keys?.has(key) === true)
-                    continue;
-                if (stop(accepts(plan.unevaluatedProperties, value[key], { up: at, key }, stepOf(from, "unevaluatedProperties"), run, errors, undefined)))
-                    return false;
-            }
-        }
-        local.all = true;
+    if (plan.uniqueItems && !allDifferent(run, items)) {
+        valid = false;
+        refuse(run, errors, items, at, from, "uniqueItems", "items that are all different");
     }
     return valid;
+}
+function acceptsContains(plan, node, items, at, from, run, errors, local) {
+    let count = 0;
+    for (let index = 0; index < items.length; index++) {
+        if (!accepts(node, items[index], undefined, undefined, run, undefined, undefined))
+            continue;
+        count++;
+        if (local !== undefined)
+            (local.keys ??= new Set()).add(index);
+    }
+    let valid = true;
+    const least = plan.minContains ?? 1;
+    if (count < least) {
+        valid = false;
+        if (refuse(run, errors, items, at, from, plan.minContains === undefined ? "contains" : "minContains", `${least} items or more that the schema of contains accepts`))
+            return valid;
+    }
+    if (plan.maxContains !== undefined && count > plan.maxContains) {
+        valid = false;
+        refuse(run, errors, items, at, from, "maxContains", `${plan.maxContains} items or fewer that the schema of contains accepts`);
+    }
+    return valid;
+}
+// The keywords of a record, with no `dependentSchemas`. This function gives `false` at once when the check stops.
+function acceptsRecord(plan, value, at, from, run, errors, local) {
+    const keys = Object.keys(value);
+    spend(run, smallSteps(keys.length));
+    let valid = acceptsNames(plan, value, keys, at, from, run, errors);
+    if ((!valid && isFull(run, errors)) || (plan.properties === undefined && plan.patternProperties === undefined && plan.additionalProperties === undefined))
+        return valid;
+    for (const key of keys) {
+        const property = plan.properties?.get(key);
+        if (property !== undefined && !accepts(property, value[key], { up: at, key }, stepOf(from, "properties", key), run, errors, undefined)) {
+            if (isFull(run, errors))
+                return false;
+            valid = false;
+        }
+        const matched = plan.patternProperties === undefined ? 0 : acceptsPatterns(plan.patternProperties, value[key], key, at, from, run, errors);
+        if (matched < 0) {
+            if (isFull(run, errors))
+                return false;
+            valid = false;
+        }
+        if (property !== undefined || matched !== 0) {
+            if (local !== undefined)
+                (local.keys ??= new Set()).add(key);
+        }
+        else if (plan.additionalProperties !== undefined && !accepts(plan.additionalProperties, value[key], { up: at, key }, stepOf(from, "additionalProperties"), run, errors, undefined)) {
+            if (isFull(run, errors))
+                return false;
+            valid = false;
+        }
+    }
+    if (plan.additionalProperties !== undefined && local !== undefined)
+        local.all = true;
+    return valid;
+}
+// This function applies `patternProperties` to one field. It gives 0 when no pattern matches the name of the field, 1 when
+// each schema of a pattern that matches accepts the field, and -1 when one of them refuses it.
+function acceptsPatterns(patterns, value, key, at, from, run, errors) {
+    let result = 0;
+    for (let index = 0; index < patterns.length; index++) {
+        const pattern = patterns[index];
+        spend(run, 1);
+        if (!matches(run, pattern[0], key))
+            continue;
+        if (accepts(pattern[1], value, { up: at, key }, stepOf(from, "patternProperties", pattern[2]), run, errors, undefined))
+            result ||= 1;
+        else {
+            result = -1;
+            if (isFull(run, errors))
+                return result;
+        }
+    }
+    return result;
+}
+function acceptsDependents(schemas, value, at, from, run, errors, local) {
+    let valid = true;
+    spend(run, smallSteps(schemas.length));
+    for (const [key, node] of schemas) {
+        if (!Object.hasOwn(value, key) || accepts(node, value, at, stepOf(from, "dependentSchemas", key), run, errors, local))
+            continue;
+        if (isFull(run, errors))
+            return false;
+        valid = false;
+    }
+    return valid;
+}
+// The keywords that read only the names of the fields.
+function acceptsNames(plan, value, keys, at, from, run, errors) {
+    let valid = true;
+    // This function records one bad field. It gives `true` when the check stops.
+    const bad = (keyword, expected, key) => {
+        valid = false;
+        return refuse(run, errors, value, at, from, keyword, expected, key);
+    };
+    if (plan.minProperties !== undefined && keys.length < plan.minProperties && bad("minProperties", `${plan.minProperties} fields or more`))
+        return false;
+    if (plan.maxProperties !== undefined && keys.length > plan.maxProperties && bad("maxProperties", `${plan.maxProperties} fields or fewer`))
+        return false;
+    if (plan.required !== undefined) {
+        spend(run, smallSteps(plan.required.length));
+        for (const name of plan.required)
+            if (!Object.hasOwn(value, name) && bad("required", "a value", name))
+                return false;
+    }
+    if (plan.dependentRequired !== undefined) {
+        spend(run, smallSteps(plan.dependentRequired.length));
+        for (const [key, names] of plan.dependentRequired) {
+            if (!Object.hasOwn(value, key))
+                continue;
+            spend(run, smallSteps(names.length));
+            for (const name of names)
+                if (!Object.hasOwn(value, name) && bad("dependentRequired", `a value, because the field ${key} is present`, name))
+                    return false;
+        }
+    }
+    if (plan.propertyNames === undefined)
+        return valid;
+    for (const key of keys) {
+        if (accepts(plan.propertyNames, key, { up: at, key }, stepOf(from, "propertyNames"), run, errors, undefined))
+            continue;
+        if (isFull(run, errors))
+            return false;
+        valid = false;
+    }
+    return valid;
+}
+function acceptsAllOf(nodes, value, at, from, run, errors, local) {
+    let valid = true;
+    for (let index = 0; index < nodes.length; index++) {
+        if (accepts(nodes[index], value, at, stepOf(from, "allOf", index), run, errors, local))
+            continue;
+        if (isFull(run, errors))
+            return false;
+        valid = false;
+    }
+    return valid;
+}
+// The keywords `if`, `then` and `else`.
+function acceptsChoice(plan, test, value, at, from, run, errors, local) {
+    const word = accepts(test, value, undefined, undefined, run, undefined, local) ? "then" : "else";
+    const node = plan[word];
+    return node === undefined || accepts(node, value, at, stepOf(from, word), run, errors, local);
+}
+// The keywords `anyOf` and `oneOf`. The errors of the schemas show only when no schema accepts the value. They wait in a
+// list of their own, which counts for the limit of errors. A schema after a full list gives only a yes or a no.
+function acceptsOneOf(nodes, word, value, at, from, run, errors, local) {
+    const branch = [];
+    let count = 0;
+    for (let index = 0; index < nodes.length; index++) {
+        if (!accepts(nodes[index], value, at, stepOf(from, word, index), run, isFull(run, errors) ? undefined : branch, local))
+            continue;
+        count++;
+        // With no annotations to collect, the first schema of `anyOf` that accepts the value ends the keyword.
+        if (word === "anyOf" ? local === undefined : count === 2)
+            break;
+    }
+    return endOneOf(count, branch, word, value, at, from, run, errors);
+}
+// This function gives the result of `anyOf` or `oneOf` from the count of the schemas that accept the value.
+function endOneOf(count, branch, word, value, at, from, run, errors) {
+    if (count === 0 && errors !== undefined)
+        for (const error of branch)
+            errors.push(error);
+    else
+        run.held -= branch.length;
+    if (word === "anyOf" ? count > 0 : count === 1)
+        return true;
+    const expected = word === "anyOf" ? "a value that a schema of anyOf accepts" : count === 0 ? "a value that one schema of oneOf accepts" : "a value that only one schema of oneOf accepts";
+    if (!isFull(run, errors))
+        refuse(run, errors, value, at, from, word, expected);
+    return false;
+}
+// The keywords `unevaluatedItems` and `unevaluatedProperties`. `tried` has the fields and the items of the schemas that failed.
+function acceptsRest(plan, value, at, from, run, errors, local, tried) {
+    let valid = true;
+    const word = Array.isArray(value) ? "unevaluatedItems" : "unevaluatedProperties";
+    const node = plan[word];
+    if (node === undefined || (word === "unevaluatedProperties" && !isRecord(value)))
+        return true;
+    const rest = local.all || tried?.all === true ? [] : restOf(value, run, local, tried);
+    for (let index = 0; index < rest.length; index++) {
+        const key = rest[index];
+        if (accepts(node, value[key], { up: at, key }, stepOf(from, word), run, errors, undefined))
+            continue;
+        if (isFull(run, errors))
+            return false;
+        valid = false;
+    }
+    local.all = true;
+    return valid;
+}
+// This function gives the indexes of a list, or the names of the fields of a record, that no schema examined.
+function restOf(value, run, local, tried) {
+    const isSeen = (key) => local.keys?.has(key) === true || tried?.keys?.has(key) === true;
+    if (!Array.isArray(value)) {
+        const keys = Object.keys(value);
+        spend(run, smallSteps(keys.length));
+        return keys.filter((key) => !isSeen(key));
+    }
+    spend(run, smallSteps(value.length));
+    const rest = [];
+    for (let index = Math.max(local.count, tried?.count ?? 0); index < value.length; index++)
+        if (!isSeen(index))
+            rest.push(index);
+    return rest;
+}
+const LIMITS = ["maxDepth", "maxSteps", "maxErrors"];
+const LIMIT_WORDS = { maxDepth: "levels", maxSteps: "steps", maxErrors: "errors" };
+// This function gives the limits of a call. An option with a bad value is a problem, because the options can come from a remote caller.
+function limitsOf(options, problems) {
+    const limits = { maxDepth: Infinity, maxSteps: Infinity, maxErrors: Infinity };
+    const bad = (keyword, problem) => {
+        problems.push({ document: "", pointer: "", keyword, problem });
+    };
+    for (const name of LIMITS) {
+        // JSON writes `Infinity` as `null`, so `null` is a bad value and not an absent option.
+        const value = options[name] === undefined ? Infinity : options[name];
+        if (value === Infinity || (isCount(value) && value > 0))
+            limits[name] = value;
+        else
+            bad(name, `the option ${name} is an integer of 1 or more, or Infinity`);
+    }
+    const { patterns = "any", values = "any", errors = "all" } = options;
+    if (!["any", "linear"].includes(patterns))
+        bad("patterns", "the option patterns is any or linear");
+    if (!["any", "json"].includes(values))
+        bad("values", "the option values is any or json");
+    if (!["all", "first"].includes(errors))
+        bad("errors", "the option errors is all or first");
+    return limits;
+}
+// This function tells if an exception is the end of the stack. The text and the class are different in each engine.
+const isStackEnd = (reason) => reason instanceof Error && ((reason instanceof RangeError && /call stack/i.test(reason.message)) || reason.name === "InternalError");
+// The error of a check that stopped at a limit. It is an error of the full value, so its path is the root.
+function limitError(limit, value, expected) {
+    return { path: [], expected, found: kindOf(value), pointer: "", keyword: limit, schemaPointer: "" };
+}
+// The checker with the mode `first` of a checker with the mode `all`. `schemaDecoder` uses it, because it gives one error.
+const FIRST_CHECKERS = /* @__PURE__ */ new WeakMap();
+function checkerOf(root, dynamics, limits, first, json) {
+    // The mode `all` looks for one error more than the limit, because a full list with no more errors is complete.
+    const own = { ...limits, maxErrors: first ? 1 : limits.maxErrors + 1 };
+    return (value) => {
+        const errors = [];
+        const run = { scope: [], dynamics, active: [], limits: own, depth: 0, steps: limits.maxSteps, held: 0 };
+        try {
+            if ((!json || isJson(run, value, undefined, 1, errors)) && accepts(root, value, undefined, undefined, run, errors, undefined))
+                return ok(value);
+            if (errors.length > limits.maxErrors)
+                throw new Stop("maxErrors");
+        }
+        catch (reason) {
+            errors.length = Math.min(errors.length, limits.maxErrors);
+            if (reason instanceof Stop)
+                errors.push(limitError(reason.limit, value, `a check of ${reason.most ?? limits[reason.limit]} ${LIMIT_WORDS[reason.limit]} or fewer`));
+            else if (isStackEnd(reason))
+                errors.push(limitError("maxDepth", value, "a check with fewer levels, because the stack of the program is full"));
+            else
+                throw reason;
+        }
+        return err(errors);
+    };
 }
 /**
  * This function reads a schema of draft 2020-12 and gives its checker. A schema with a problem gives each problem, and
  * no checker. Do not change the schema after the call.
  *
  * The checker reads only the own fields of a record, so a key, for example `__proto__` or `constructor`, is a usual key. A
- * missing field has the error of `required` at its own path, and its found kind is `undefined`. A value that JSON does
- * not have, for example `undefined` or `NaN`, has no type: each `type` refuses it.
+ * missing field has the error of `required` at its own path, and its found kind is `undefined`.
+ *
+ * The schema describes a value of JSON. For a value that a program made, set the option `values` to `json`. The check then
+ * refuses a `Date`, `NaN` and each other value that JSON does not have. With no option, `type: "object"` accepts a `Date`.
  *
  * The checker does these operations in a different way from a usual library:
  *
@@ -884,40 +1383,80 @@ function acceptsPlan(plan, value, at, from, run, errors, local) {
  * - A `$ref` has its target in the schema or in the option `schemas`. The checker does not fetch a document.
  * - `format` and the content keywords are annotations: they refuse no value.
  *
+ * With no options, a check has no limits. A schema can double its work at each reference, and a pattern can need a very
+ * long time. For a schema or a value that a different person wrote, use `UNTRUSTED_OPTIONS`. A check that comes to a limit
+ * stops, and refuses the value. Its last error has the name of the limit as its keyword, and the root as its path. A value
+ * with too many levels for the stack of the program gives the error of `maxDepth`, also with no options.
+ *
  * @param schema - The schema: a record of keywords or a boolean. A `$schema` names draft 2020-12, or is absent.
- * @param options - More schema documents for the references.
+ * @param options - More schema documents for the references, the rule for patterns, the limits and the mode of the errors.
  */
 export function schemaChecker(schema, options = {}) {
-    const registry = { plans: new Map(), roots: new Map(), anchors: new Map(), dynamics: new Map(), references: [], problems: [] };
+    const problems = [];
+    const limits = limitsOf(options, problems);
+    if (problems.length > 0)
+        return err(problems);
+    const registry = {
+        plans: new Map(),
+        open: new Map(),
+        roots: new Map(),
+        anchors: new Map(),
+        dynamics: new Map(),
+        references: [],
+        problems,
+        maxDepth: limits.maxDepth,
+        maxSteps: limits.maxSteps,
+        again: 0,
+        linear: options.patterns === "linear",
+    };
+    let root = true;
+    try {
+        root = readDocuments(registry, schema, options.schemas ?? {});
+    }
+    catch (reason) {
+        if (!isStackEnd(reason))
+            throw reason;
+        problems.push({ document: "", pointer: "", keyword: "maxDepth", problem: "the schema has more levels than the stack of the program holds" });
+    }
+    if (problems.length > limits.maxErrors) {
+        problems.length = limits.maxErrors;
+        problems.push({ document: "", pointer: "", keyword: "maxErrors", problem: `the schema has more than ${limits.maxErrors} problems` });
+    }
+    if (problems.length > 0)
+        return err(problems);
+    const json = options.values === "json";
+    const checker = checkerOf(root, registry.dynamics, limits, options.errors === "first", json);
+    if (options.errors !== "first")
+        FIRST_CHECKERS.set(checker, checkerOf(root, registry.dynamics, limits, true, json));
+    return ok(checker);
+}
+// This function reads the schema and each document of the option `schemas`, and links their references.
+function readDocuments(registry, schema, schemas) {
     registry.roots.set("", schema);
-    const root = readSchema(registry, schema, "", "", "");
-    for (const [address, document] of Object.entries(options.schemas ?? {})) {
+    const root = readSchema(registry, { raw: schema, base: "", document: "", pointer: "", depth: 1 });
+    for (const [address, document] of Object.entries(schemas)) {
         const [uri] = splitFragment(address);
         if (registry.roots.has(uri) && registry.roots.get(uri) !== document)
             registry.problems.push({ document: address, pointer: "", keyword: "$id", problem: `two schemas have the address ${uri}` });
         else {
             registry.roots.set(uri, document);
-            readSchema(registry, document, uri, address, "");
+            readSchema(registry, { raw: document, base: uri, document: address, pointer: "", depth: 1 });
         }
     }
     linkReferences(registry);
     if (registry.problems.length === 0)
         findLoops(registry);
-    if (registry.problems.length > 0)
-        return err(registry.problems);
-    const dynamics = registry.dynamics;
-    return ok((value) => {
-        const errors = [];
-        return accepts(root, value, undefined, undefined, { scope: [], dynamics, active: [] }, errors, undefined) ? ok(value) : err(errors);
-    });
+    return root;
 }
 /**
  * This function makes a decoder of the entry `/read` from a checker. The decoder gives the first error of the checker
- * as a `DecodeError`. Thus the checker goes where a decoder goes, for example in the shape of `decodeFields`.
+ * as a `DecodeError`. It stops at the first bad field, also with a checker that gives all errors. Thus the checker goes
+ * where a decoder goes, for example in the shape of `decodeFields`.
  */
 export function schemaDecoder(checker) {
+    const check = FIRST_CHECKERS.get(checker) ?? checker;
     return (value) => {
-        const result = checker(value);
+        const result = check(value);
         if (result.tag === "ok")
             return result;
         const [first] = result.error;
@@ -929,9 +1468,12 @@ export function schemaDecoder(checker) {
  * so a remote caller can use it. It reads the schema at each call: for many values, make one checker with
  * `schemaChecker`.
  *
+ * For a schema or a value from a remote caller, use `UNTRUSTED_OPTIONS`.
+ *
  * @param schema - The schema: a record of keywords or a boolean, as for `schemaChecker`.
  * @param value - The value to check. The result holds the same value, with no copy.
- * @param options - The documents that a `$ref` refers to.
+ * @param options - The same options as for `schemaChecker`. They are data too, but do not take them from a remote caller:
+ *   the options select the limits and the rule for patterns.
  * @returns The value, or the reason of the refusal: each problem of the schema, or each error of the value.
  */
 export function checkSchema(schema, value, options = {}) {

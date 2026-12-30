@@ -24,9 +24,12 @@ export declare function isPlainObject(value: unknown): value is Fields;
 export declare function fieldOf(value: unknown, key: string): unknown;
 /**
  * This function gives a text with no space at its two ends. A value that is not a string gives `undefined`. A string
- * of only spaces also gives `undefined`, because an empty text is an absent text in most records.
+ * of only spaces also gives `undefined`, because an empty text is an absent text in most records. `readString` gives a
+ * text with no change, for example a password or an edited text.
  */
 export declare function readText(value: unknown): string | undefined;
+/** This function gives a string with no change, also an empty string. A value that is not a string gives `undefined`. */
+export declare function readString(value: unknown): string | undefined;
 /** This function gives a finite number. `NaN`, an infinity and a value that is not a number give `undefined`. */
 export declare function readNumber(value: unknown): number | undefined;
 /** This function gives a boolean. A value that is not a boolean gives `undefined`, also the text `"true"`. */
@@ -63,6 +66,8 @@ export declare function readHttpTime(value: unknown): number | undefined;
 export declare function readArray<T>(value: unknown, item: Reader<T>): readonly T[] | undefined;
 /** This function gives the text of an own field of a record (`readText`), or `undefined`. */
 export declare function textOf(value: unknown, key: string): string | undefined;
+/** This function gives the string of an own field of a record with no change (`readString`), or `undefined`. */
+export declare function stringOf(value: unknown, key: string): string | undefined;
 /** This function gives the finite number of an own field of a record (`readNumber`), or `undefined`. */
 export declare function numberOf(value: unknown, key: string): number | undefined;
 /** This function gives the boolean of an own field of a record (`readBoolean`), or `undefined`. */
@@ -101,10 +106,40 @@ export type Decoded<D> = D extends Decoder<infer T> ? T : never;
 export type Shape = Readonly<Record<string, Decoder<unknown>>>;
 /** This function makes a decoder from a reader. A value that the reader does not read gives an error with the name `expected`. */
 export declare function decoderOf<T>(reader: Reader<T>, expected: string): Decoder<T>;
-/** This decoder gives a text with no space at its two ends (`readText`). */
+/** This decoder gives a text with no space at its two ends (`readText`). It refuses a blank text. */
 export declare const decodeText: Decoder<string>;
+/** This decoder gives a string with no change (`readString`), also an empty string and the spaces at its two ends. */
+export declare const decodeString: Decoder<string>;
 /** This decoder gives a finite number (`readNumber`). */
 export declare const decodeNumber: Decoder<number>;
+/** The range of `decodeInteger`. With no field, each safe integer is in the range. */
+export interface IntegerRange {
+    /** The smallest number of the range. */
+    readonly least?: number;
+    /** The largest number of the range. */
+    readonly most?: number;
+}
+/** The range of `decodeNumberIn`. Each side has one limit or no limit: the limit is in the range, or it is outside. */
+export interface NumberRange extends IntegerRange {
+    /** The limit below the range: each number of the range is more than `above`. */
+    readonly above?: number;
+    /** The limit above the range: each number of the range is less than `below`. */
+    readonly below?: number;
+}
+/**
+ * This function makes a decoder of an integer in a range, for example `decodeInteger({ least: 0 })` for a count. An
+ * integer outside the range of `Number.isSafeInteger` gives an error, because such a number is not exact. The expected
+ * name gives the range, for example `an integer from 1 to 9`. A range with no integer, and a limit that is not a safe
+ * integer, throw a `RangeError` when the decoder is made. The limits `above` and `below` of `NumberRange` do too.
+ */
+export declare function decodeInteger(range?: IntegerRange): Decoder<number>;
+/**
+ * This function makes a decoder of a finite number in a range, for example `decodeNumberIn({ above: 0 })` for a price.
+ * The expected name gives the range, for example `a number of 0 or more and less than 1`. A range
+ * with no number throws a `RangeError` when the decoder is made. A limit that is not a finite number does too, and so do two
+ * limits for one side.
+ */
+export declare function decodeNumberIn(range: NumberRange): Decoder<number>;
 /** This decoder gives a boolean (`readBoolean`). */
 export declare const decodeBoolean: Decoder<boolean>;
 /** This decoder gives the time of an ISO 8601 text (`readTime`). */
@@ -120,6 +155,8 @@ export declare const decodeRecord: Decoder<Fields>;
 export declare function decodeOneOf<const T extends string>(values: readonly T[], expected: string): Decoder<T>;
 /** This function makes a decoder that gives `undefined` for an absent value: `undefined` or `null`. Other values go to `decoder`. */
 export declare function decodeOptional<T>(decoder: Decoder<T>): Decoder<T | undefined>;
+/** This function makes a decoder that also gives `null` for `null`. Each other value goes to `decoder`, also `undefined`. */
+export declare function decodeNullable<T>(decoder: Decoder<T>): Decoder<T | null>;
 /** This function makes a decoder of an array. Each item goes to `item`. The first bad item gives the error, with its index in the path. */
 export declare function decodeArray<T>(item: Decoder<T>): Decoder<readonly T[]>;
 /** The options of `decodeFields`. */
@@ -140,9 +177,32 @@ export type DecodedFields<S extends Shape> = {
  * fields. With the option `unknown: "refuse"`, the first other own field gives an error after the fields of `shape`.
  * The expected value of that error names the keys of `shape`.
  *
- * `checkFields` gives the error of each bad field.
+ * The record has each key of `shape`. Thus a decoder that gives `undefined` for an absent field makes a key with the
+ * value `undefined`. `decodePresentFields` leaves such a key out. `checkFields` gives the error of each bad field.
  */
 export declare function decodeFields<S extends Shape>(shape: S, options?: FieldsOptions): Decoder<DecodedFields<S>>;
+/**
+ * The type of a record with no field that is `undefined`. A field of `T` that can be `undefined` becomes an optional key
+ * with no `undefined`, as the setting `exactOptionalPropertyTypes` of TypeScript needs it.
+ */
+export type Present<T> = {
+    readonly [K in keyof T as undefined extends T[K] ? never : K]: T[K];
+} & {
+    readonly [K in keyof T as undefined extends T[K] ? K : never]?: Exclude<T[K], undefined>;
+};
+/**
+ * This function gives a copy of a record with no field that has the value `undefined`. Each other field stays, also a
+ * field with the value `null`. It reads the own fields with a text as their key.
+ */
+export declare function present<T extends object>(fields: T): Present<T>;
+/**
+ * This function makes a decoder of a record, as `decodeFields` does, and leaves out each field that its decoder gives as
+ * `undefined`. With `decodeAbsentOr` or `decodeOptional`, an absent field thus has no key in the record, and an
+ * optional key in the type. The record of a JSON value is then a JSON value too.
+ *
+ * For the errors of all fields, use `mapResult(check(value), present)` with a check of `checkFields`.
+ */
+export declare function decodePresentFields<S extends Shape>(shape: S, options?: FieldsOptions): Decoder<Present<DecodedFields<S>>>;
 /**
  * This function makes a check of a record that gives one error for each bad field. Use it for a form or for a file that
  * a person corrects. The errors are in the order of the keys of `shape`. With the option `unknown: "refuse"`, each

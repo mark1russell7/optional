@@ -58,9 +58,12 @@ DecodedFields: ./read#DecodedFields
 Decoder: ./read#Decoder
 Fields: ./read#Fields
 FieldsOptions: ./read#FieldsOptions
+IntegerRange: ./read#IntegerRange
 JsonOptions: ./read#JsonOptions
 JsonValue: ./read#JsonValue
+NumberRange: ./read#NumberRange
 Path: ./read#Path
+Present: ./read#Present
 Reader: ./read#Reader
 Shape: ./read#Shape
 UNSAFE_KEYS: ./read#UNSAFE_KEYS
@@ -74,12 +77,17 @@ decodeBoolean: ./read#decodeBoolean
 decodeError: ./read#decodeError
 decodeFields: ./read#decodeFields
 decodeHttpTime: ./read#decodeHttpTime
+decodeInteger: ./read#decodeInteger
 decodeJson: ./read#decodeJson
+decodeNullable: ./read#decodeNullable
 decodeNumber: ./read#decodeNumber
+decodeNumberIn: ./read#decodeNumberIn
 decodeOneOf: ./read#decodeOneOf
 decodeOptional: ./read#decodeOptional
 decodePattern: ./read#decodePattern
+decodePresentFields: ./read#decodePresentFields
 decodeRecord: ./read#decodeRecord
+decodeString: ./read#decodeString
 decodeText: ./read#decodeText
 decodeTime: ./read#decodeTime
 decodeUniqueList: ./read#decodeUniqueList
@@ -95,6 +103,7 @@ kindOf: ./read#kindOf
 numberOf: ./read#numberOf
 parsePointer: ./read#parsePointer
 pathText: ./read#pathText
+present: ./read#present
 readArray: ./read#readArray
 readBoolean: ./read#readBoolean
 readHttpTime: ./read#readHttpTime
@@ -102,9 +111,11 @@ readNumber: ./read#readNumber
 readPointer: ./read#readPointer
 readRecord: ./read#readRecord
 readStep: ./read#readStep
+readString: ./read#readString
 readText: ./read#readText
 readTime: ./read#readTime
 recordOf: ./read#recordOf
+stringOf: ./read#stringOf
 textOf: ./read#textOf
 timeOf: ./read#timeOf
 
@@ -115,10 +126,12 @@ JsonSchema: ./schema#JsonSchema
 SUPPORTED_KEYWORDS: ./schema#SUPPORTED_KEYWORDS
 SchemaChecker: ./schema#SchemaChecker
 SchemaError: ./schema#SchemaError
+SchemaLimits: ./schema#SchemaLimits
 SchemaOptions: ./schema#SchemaOptions
 SchemaProblem: ./schema#SchemaProblem
 SchemaRefusal: ./schema#SchemaRefusal
 UNSUPPORTED_KEYWORDS: ./schema#UNSUPPORTED_KEYWORDS
+UNTRUSTED_OPTIONS: ./schema#UNTRUSTED_OPTIONS
 checkSchema: ./schema#checkSchema
 pointerText: ./schema#pointerText
 schemaChecker: ./schema#schemaChecker
@@ -355,6 +368,12 @@ export interface FieldsOptions {
     readonly unknown?: "ignore" | "refuse";
 }
 
+### ./read#IntegerRange
+export interface IntegerRange {
+    readonly least?: number;
+    readonly most?: number;
+}
+
 ### ./read#JsonOptions
 export interface JsonOptions {
     readonly maxDepth?: number;
@@ -365,8 +384,21 @@ export type JsonValue = null | boolean | number | string | readonly JsonValue[] 
     readonly [key: string]: JsonValue;
 };
 
+### ./read#NumberRange
+export interface NumberRange extends IntegerRange {
+    readonly above?: number;
+    readonly below?: number;
+}
+
 ### ./read#Path
 export type Path = readonly (string | number)[];
+
+### ./read#Present
+export type Present<T> = {
+    readonly [K in keyof T as undefined extends T[K] ? never : K]: T[K];
+} & {
+    readonly [K in keyof T as undefined extends T[K] ? K : never]?: Exclude<T[K], undefined>;
+};
 
 ### ./read#Reader
 export type Reader<T> = (value: unknown) => T | undefined;
@@ -407,11 +439,20 @@ export declare function decodeFields<S extends Shape>(shape: S, options?: Fields
 ### ./read#decodeHttpTime
 export declare const decodeHttpTime: Decoder<number>;
 
+### ./read#decodeInteger
+export declare function decodeInteger(range?: IntegerRange): Decoder<number>;
+
 ### ./read#decodeJson
 export declare const decodeJson: Decoder<JsonValue>;
 
+### ./read#decodeNullable
+export declare function decodeNullable<T>(decoder: Decoder<T>): Decoder<T | null>;
+
 ### ./read#decodeNumber
 export declare const decodeNumber: Decoder<number>;
+
+### ./read#decodeNumberIn
+export declare function decodeNumberIn(range: NumberRange): Decoder<number>;
 
 ### ./read#decodeOneOf
 export declare function decodeOneOf<const T extends string>(values: readonly T[], expected: string): Decoder<T>;
@@ -422,8 +463,14 @@ export declare function decodeOptional<T>(decoder: Decoder<T>): Decoder<T | unde
 ### ./read#decodePattern
 export declare function decodePattern(pattern: string, expected: string): Decoder<string>;
 
+### ./read#decodePresentFields
+export declare function decodePresentFields<S extends Shape>(shape: S, options?: FieldsOptions): Decoder<Present<DecodedFields<S>>>;
+
 ### ./read#decodeRecord
 export declare const decodeRecord: Decoder<Fields>;
+
+### ./read#decodeString
+export declare const decodeString: Decoder<string>;
 
 ### ./read#decodeText
 export declare const decodeText: Decoder<string>;
@@ -470,6 +517,9 @@ export declare function parsePointer(pointer: unknown): readonly string[] | unde
 ### ./read#pathText
 export declare function pathText(path: Path): string;
 
+### ./read#present
+export declare function present<T extends object>(fields: T): Present<T>;
+
 ### ./read#readArray
 export declare function readArray<T>(value: unknown, item: Reader<T>): readonly T[] | undefined;
 
@@ -491,6 +541,9 @@ export declare function readRecord(value: unknown): Fields | undefined;
 ### ./read#readStep
 export declare function readStep(value: unknown, step: string): unknown;
 
+### ./read#readString
+export declare function readString(value: unknown): string | undefined;
+
 ### ./read#readText
 export declare function readText(value: unknown): string | undefined;
 
@@ -499,6 +552,9 @@ export declare function readTime(value: unknown): number | undefined;
 
 ### ./read#recordOf
 export declare function recordOf(value: unknown, key: string): Fields | undefined;
+
+### ./read#stringOf
+export declare function stringOf(value: unknown, key: string): string | undefined;
 
 ### ./read#textOf
 export declare function textOf(value: unknown, key: string): string | undefined;
@@ -525,9 +581,19 @@ export interface SchemaError extends DecodeError {
     readonly schemaPointer: string;
 }
 
+### ./schema#SchemaLimits
+export interface SchemaLimits {
+    readonly maxDepth: number;
+    readonly maxSteps: number;
+    readonly maxErrors: number;
+}
+
 ### ./schema#SchemaOptions
-export interface SchemaOptions {
+export interface SchemaOptions extends Partial<SchemaLimits> {
     readonly schemas?: Readonly<Record<string, unknown>>;
+    readonly patterns?: "any" | "linear";
+    readonly values?: "any" | "json";
+    readonly errors?: "all" | "first";
 }
 
 ### ./schema#SchemaProblem
@@ -549,6 +615,12 @@ export type SchemaRefusal = {
 
 ### ./schema#UNSUPPORTED_KEYWORDS
 export declare const UNSUPPORTED_KEYWORDS: Readonly<Record<string, string>>;
+
+### ./schema#UNTRUSTED_OPTIONS
+export declare const UNTRUSTED_OPTIONS: SchemaLimits & {
+    readonly values: "json";
+    readonly patterns: "linear";
+};
 
 ### ./schema#checkSchema
 export declare function checkSchema(schema: unknown, value: unknown, options?: SchemaOptions): Result<unknown, SchemaRefusal>;

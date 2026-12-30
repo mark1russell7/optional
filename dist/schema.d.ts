@@ -16,7 +16,11 @@ export type JsonSchema = boolean | Fields;
 export interface SchemaError extends DecodeError {
     /** The JSON Pointer (RFC 6901) of the bad field in the value. An empty text is the root value. */
     readonly pointer: string;
-    /** The keyword that refuses the field, for example `type` or `required`. A schema `false` at the root gives `false`. */
+    /**
+     * The keyword that refuses the field, for example `type` or `required`. A schema `false` at the root gives `false`. A
+     * check that stops at a limit gives the name of the limit: `maxDepth`, `maxSteps` or `maxErrors`. A value that JSON does
+     * not have gives `values`, the name of the option that refuses it.
+     */
     readonly keyword: string;
     /** The JSON Pointer of the keyword in the schema. It goes through each `$ref` on the way, for example `/properties/a/$ref/type`. */
     readonly schemaPointer: string;
@@ -27,7 +31,7 @@ export interface SchemaProblem {
     readonly document: string;
     /** The JSON Pointer of the keyword in its document. */
     readonly pointer: string;
-    /** The keyword of the problem. A value that is not a schema gives an empty text. */
+    /** The keyword of the problem, or the name of the option. A value that is not a schema gives an empty text. */
     readonly keyword: string;
     /** The problem, in words. */
     readonly problem: string;
@@ -43,20 +47,83 @@ export type SchemaRefusal = {
     readonly tag: "value";
     readonly errors: readonly SchemaError[];
 };
-/** The options of `schemaChecker` and `checkSchema`. */
-export interface SchemaOptions {
+/**
+ * The limits of a check. Each limit is a count of 1 or more, so one input always gives the same result. A check with no
+ * limit in its options has no limit. The limit `Infinity` is no limit too.
+ */
+export interface SchemaLimits {
+    /**
+     * The most levels of schemas in schemas, in the schema and in a check. In a check, each step into a field or an item is
+     * one level. Each step through a `$ref`, an `allOf` or another keyword that holds a schema is one level too.
+     */
+    readonly maxDepth: number;
+    /**
+     * The most steps of one check. One schema on one place of the value is one step. The checker also counts the compared
+     * records and lists, and one step for 16 fields, names or characters that it reads. With the rule `linear` for
+     * patterns, it counts the upper bound of the steps of each pattern in the same way.
+     *
+     * The read of a schema has the same limit. It counts 1000 steps for each new read of a record that is at more than one
+     * address. Only a schema that a program made has such records, because JSON text has no shared records.
+     */
+    readonly maxSteps: number;
+    /** The most errors of one check, and the most problems of one schema. A check with more errors gives one more error, which names the limit. */
+    readonly maxErrors: number;
+}
+/**
+ * The options for a schema or a value that a different person wrote. With them, each check ends in a short time.
+ *
+ * - `values` is `json`, so a check accepts only a value that JSON has.
+ * - `patterns` is `linear`, so no regular expression needs a very long time.
+ * - `maxDepth` is 1000. The stack of Node.js holds more levels, and 64 nested lists through a `$ref` need 127 levels.
+ * - `maxSteps` is 10,000,000. A value of some million fields is below it, and a schema that doubles its work is not.
+ * - `maxErrors` is 10,000. A person reads fewer errors, and the errors of a full list stay below some megabytes.
+ *
+ * To change one of them, spread this record: `{ ...UNTRUSTED_OPTIONS, maxSteps: 100_000 }`.
+ */
+export declare const UNTRUSTED_OPTIONS: SchemaLimits & {
+    readonly values: "json";
+    readonly patterns: "linear";
+};
+/**
+ * The options of `schemaChecker` and `checkSchema`. With no options, a check has no limits, and each regular expression
+ * runs. For a schema or a value that a different person wrote, use `UNTRUSTED_OPTIONS`.
+ */
+export interface SchemaOptions extends Partial<SchemaLimits> {
     /**
      * More schema documents, each at its address. A `$ref` of the schema can refer to them. The checker does not fetch a
      * document. An address is the base URI of its document, and an `$id` of the document adds a second address.
      */
     readonly schemas?: Readonly<Record<string, unknown>>;
+    /**
+     * The rule for the regular expressions of `pattern` and `patternProperties`.
+     *
+     * - `any`, the default, accepts each regular expression. Some of them need a very long time for a short text.
+     * - `linear` accepts a regular expression only when its time cannot grow faster than the text. The rule reads the
+     *   syntax when it reads the schema. A pattern that it refuses is a problem of the schema, with the reason.
+     */
+    readonly patterns?: "any" | "linear";
+    /**
+     * The rule for a value that JSON does not have, for example a `Date`, `NaN` or a field with the value `undefined`.
+     *
+     * - `any`, the default, applies the schema to each value as it is. Each object that is not a list is an `object`, also a
+     *   `Date` and a `Map`. The keywords of a number accept `NaN`. `required` accepts a field with the value `undefined`.
+     * - `json` refuses the value first. A number that is not finite gives one error with the keyword `values`. An
+     *   object that is not a list or a plain object (`isPlainObject`) gives one too. The checker applies the schema only to
+     *   a value with no such error. A value of `JSON.parse` has none.
+     */
+    readonly values?: "any" | "json";
+    /** The errors of a bad value: `all`, the default, or `first`. With `first`, the check stops at the first bad field. */
+    readonly errors?: "all" | "first";
 }
 /**
  * A checker gives the value when the schema accepts it, or one error for each bad field. The type `T` is a statement of
  * the caller: the checker does not prove that the schema describes `T`.
  */
 export type SchemaChecker<T = unknown> = (value: unknown) => Result<T, readonly SchemaError[]>;
-/** The keywords of draft 2020-12 that the checker applies. */
+/**
+ * The keywords of draft 2020-12 that the checker applies. The checker also reads the schemas of `definitions`, the name
+ * of `$defs` in older drafts. That word is not a keyword of draft 2020-12, so it is not in the list.
+ */
 export declare const SUPPORTED_KEYWORDS: readonly string[];
 /**
  * The keywords of draft 2020-12 that the checker reads as annotations. They refuse no value. Draft 2020-12 gives
@@ -75,8 +142,10 @@ export declare function pointerText(path: Path): string;
  * no checker. Do not change the schema after the call.
  *
  * The checker reads only the own fields of a record, so a key, for example `__proto__` or `constructor`, is a usual key. A
- * missing field has the error of `required` at its own path, and its found kind is `undefined`. A value that JSON does
- * not have, for example `undefined` or `NaN`, has no type: each `type` refuses it.
+ * missing field has the error of `required` at its own path, and its found kind is `undefined`.
+ *
+ * The schema describes a value of JSON. For a value that a program made, set the option `values` to `json`. The check then
+ * refuses a `Date`, `NaN` and each other value that JSON does not have. With no option, `type: "object"` accepts a `Date`.
  *
  * The checker does these operations in a different way from a usual library:
  *
@@ -86,13 +155,19 @@ export declare function pointerText(path: Path): string;
  * - A `$ref` has its target in the schema or in the option `schemas`. The checker does not fetch a document.
  * - `format` and the content keywords are annotations: they refuse no value.
  *
+ * With no options, a check has no limits. A schema can double its work at each reference, and a pattern can need a very
+ * long time. For a schema or a value that a different person wrote, use `UNTRUSTED_OPTIONS`. A check that comes to a limit
+ * stops, and refuses the value. Its last error has the name of the limit as its keyword, and the root as its path. A value
+ * with too many levels for the stack of the program gives the error of `maxDepth`, also with no options.
+ *
  * @param schema - The schema: a record of keywords or a boolean. A `$schema` names draft 2020-12, or is absent.
- * @param options - More schema documents for the references.
+ * @param options - More schema documents for the references, the rule for patterns, the limits and the mode of the errors.
  */
 export declare function schemaChecker<T = unknown>(schema: unknown, options?: SchemaOptions): Result<SchemaChecker<T>, readonly SchemaProblem[]>;
 /**
  * This function makes a decoder of the entry `/read` from a checker. The decoder gives the first error of the checker
- * as a `DecodeError`. Thus the checker goes where a decoder goes, for example in the shape of `decodeFields`.
+ * as a `DecodeError`. It stops at the first bad field, also with a checker that gives all errors. Thus the checker goes
+ * where a decoder goes, for example in the shape of `decodeFields`.
  */
 export declare function schemaDecoder<T>(checker: SchemaChecker<T>): Decoder<T>;
 /**
@@ -100,9 +175,12 @@ export declare function schemaDecoder<T>(checker: SchemaChecker<T>): Decoder<T>;
  * so a remote caller can use it. It reads the schema at each call: for many values, make one checker with
  * `schemaChecker`.
  *
+ * For a schema or a value from a remote caller, use `UNTRUSTED_OPTIONS`.
+ *
  * @param schema - The schema: a record of keywords or a boolean, as for `schemaChecker`.
  * @param value - The value to check. The result holds the same value, with no copy.
- * @param options - The documents that a `$ref` refers to.
+ * @param options - The same options as for `schemaChecker`. They are data too, but do not take them from a remote caller:
+ *   the options select the limits and the rule for patterns.
  * @returns The value, or the reason of the refusal: each problem of the schema, or each error of the value.
  */
 export declare function checkSchema(schema: unknown, value: unknown, options?: SchemaOptions): Result<unknown, SchemaRefusal>;
