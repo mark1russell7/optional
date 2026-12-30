@@ -29,13 +29,18 @@ export function fieldOf(value, key) {
 }
 /**
  * This function gives a text with no space at its two ends. A value that is not a string gives `undefined`. A string
- * of only spaces also gives `undefined`, because an empty text is an absent text in most records.
+ * of only spaces also gives `undefined`, because an empty text is an absent text in most records. `readString` gives a
+ * text with no change, for example a password or an edited text.
  */
 export function readText(value) {
     if (typeof value !== "string")
         return undefined;
     const text = value.trim();
     return text === "" ? undefined : text;
+}
+/** This function gives a string with no change, also an empty string. A value that is not a string gives `undefined`. */
+export function readString(value) {
+    return typeof value === "string" ? value : undefined;
 }
 /** This function gives a finite number. `NaN`, an infinity and a value that is not a number give `undefined`. */
 export function readNumber(value) {
@@ -176,6 +181,10 @@ export function readArray(value, item) {
 export function textOf(value, key) {
     return readText(fieldOf(value, key));
 }
+/** This function gives the string of an own field of a record with no change (`readString`), or `undefined`. */
+export function stringOf(value, key) {
+    return readString(fieldOf(value, key));
+}
 /** This function gives the finite number of an own field of a record (`readNumber`), or `undefined`. */
 export function numberOf(value, key) {
     return readNumber(fieldOf(value, key));
@@ -213,10 +222,52 @@ export function decoderOf(reader, expected) {
         return read === undefined ? err({ path: [], expected, found: kindOf(value) }) : ok(read);
     };
 }
-/** This decoder gives a text with no space at its two ends (`readText`). */
+/** This decoder gives a text with no space at its two ends (`readText`). It refuses a blank text. */
 export const decodeText = decoderOf(readText, "text");
+/** This decoder gives a string with no change (`readString`), also an empty string and the spaces at its two ends. */
+export const decodeString = decoderOf(readString, "string");
 /** This decoder gives a finite number (`readNumber`). */
 export const decodeNumber = decoderOf(readNumber, "number");
+/**
+ * This function makes a decoder of an integer in a range, for example `decodeInteger({ least: 0 })` for a count. An
+ * integer outside the range of `Number.isSafeInteger` gives an error, because such a number is not exact. The expected
+ * name gives the range, for example `an integer from 1 to 9`. A range with no integer, and a limit that is not a safe
+ * integer, throw a `RangeError` when the decoder is made.
+ */
+export function decodeInteger(range = {}) {
+    const { least = Number.MIN_SAFE_INTEGER, most = Number.MAX_SAFE_INTEGER } = range;
+    if (!Number.isSafeInteger(least) || !Number.isSafeInteger(most) || least > most)
+        throw new RangeError("a range of integers has safe integers as its limits, and least is not more than most");
+    return decoderOf((value) => (typeof value === "number" && Number.isSafeInteger(value) && value >= least && value <= most ? value : undefined), `an integer${rangeWords(range)}`);
+}
+/**
+ * This function makes a decoder of a finite number in a range, for example `decodeNumberIn({ above: 0 })` for a price.
+ * The expected name gives the range, for example `a number of 0 or more and less than 1`. A range
+ * with no number throws a `RangeError` when the decoder is made. A limit that is not a finite number does too, and so do two
+ * limits for one side.
+ */
+export function decodeNumberIn(range) {
+    const { least, most, above, below } = range;
+    const low = least ?? above;
+    const high = most ?? below;
+    if ([least, most, above, below].some((limit) => limit !== undefined && !Number.isFinite(limit)))
+        throw new RangeError("each limit of a range is a finite number");
+    if ((least !== undefined && above !== undefined) || (most !== undefined && below !== undefined))
+        throw new RangeError("a range has one limit for each side");
+    if (low !== undefined && high !== undefined && (low > high || (low === high && (above !== undefined || below !== undefined))))
+        throw new RangeError("no number is in the range");
+    const isIn = (value) => (least === undefined || value >= least) && (most === undefined || value <= most) && (above === undefined || value > above) && (below === undefined || value < below);
+    const words = rangeWords(range);
+    return decoderOf((value) => (typeof value === "number" && Number.isFinite(value) && isIn(value) ? value : undefined), words === "" ? "number" : `a number${words}`);
+}
+// This function gives the words of a range after the name of the value, for example ` of 0 or more`. No limit gives no words.
+function rangeWords({ least, most, above, below }) {
+    if (least !== undefined && most !== undefined)
+        return ` from ${least} to ${most}`;
+    const low = least !== undefined ? ` of ${least} or more` : above !== undefined ? ` more than ${above}` : "";
+    const high = most !== undefined ? ` of ${most} or less` : below !== undefined ? ` less than ${below}` : "";
+    return low !== "" && high !== "" ? `${low} and${high}` : low + high;
+}
 /** This decoder gives a boolean (`readBoolean`). */
 export const decodeBoolean = decoderOf(readBoolean, "boolean");
 /** This decoder gives the time of an ISO 8601 text (`readTime`). */
@@ -236,6 +287,10 @@ export function decodeOneOf(values, expected) {
 /** This function makes a decoder that gives `undefined` for an absent value: `undefined` or `null`. Other values go to `decoder`. */
 export function decodeOptional(decoder) {
     return (value) => (value === undefined || value === null ? ok(undefined) : decoder(value));
+}
+/** This function makes a decoder that also gives `null` for `null`. Each other value goes to `decoder`, also `undefined`. */
+export function decodeNullable(decoder) {
+    return (value) => (value === null ? ok(null) : decoder(value));
 }
 const below = (key, error) => ({ ...error, path: [key, ...error.path] });
 /** This function makes a decoder of an array. Each item goes to `item`. The first bad item gives the error, with its index in the path. */
@@ -287,13 +342,36 @@ function fieldsReader(shape, options, most) {
  * fields. With the option `unknown: "refuse"`, the first other own field gives an error after the fields of `shape`.
  * The expected value of that error names the keys of `shape`.
  *
- * `checkFields` gives the error of each bad field.
+ * The record has each key of `shape`. Thus a decoder that gives `undefined` for an absent field makes a key with the
+ * value `undefined`. `decodePresentFields` leaves such a key out. `checkFields` gives the error of each bad field.
  */
 export function decodeFields(shape, options = {}) {
     const read = fieldsReader(shape, options, 1);
     return (value) => {
         const result = read(value);
         return result.tag === "ok" ? result : err(result.error[0]);
+    };
+}
+/**
+ * This function gives a copy of a record with no field that has the value `undefined`. Each other field stays, also a
+ * field with the value `null`. It reads the own fields with a text as their key.
+ */
+export function present(fields) {
+    // `Object.fromEntries` makes an own field also for the key `__proto__`.
+    return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+}
+/**
+ * This function makes a decoder of a record, as `decodeFields` does, and leaves out each field that its decoder gives as
+ * `undefined`. With `decodeAbsentOr` or `decodeOptional`, an absent field thus has no key in the record, and an
+ * optional key in the type. The record of a JSON value is then a JSON value too.
+ *
+ * For the errors of all fields, use `mapResult(check(value), present)` with a check of `checkFields`.
+ */
+export function decodePresentFields(shape, options = {}) {
+    const decode = decodeFields(shape, options);
+    return (value) => {
+        const result = decode(value);
+        return result.tag === "ok" ? ok(present(result.value)) : result;
     };
 }
 /**

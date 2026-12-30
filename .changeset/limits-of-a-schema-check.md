@@ -13,3 +13,10 @@ The entry `/schema` has options for a schema or a value that a different person 
 - A value with too many levels for the stack of the program gives a `Result` with the error `maxDepth`, not a `RangeError`. A check uses less of the stack at each level. A deep schema and a deep constant do not use the stack.
 - The time of `uniqueItems` grows with the size of the list, not with its square.
 - `anyOf` and `oneOf` give a `Result` for a value with some hundred thousand errors, not a `RangeError`.
+
+The entry `/read` has more decoders. Each present decoder stays as it is.
+
+- `readString`, `stringOf` and `decodeString` give a string with no change, also an empty string. `decodeText` removes the spaces at the two ends.
+- `decodeInteger({ least, most })` and `decodeNumberIn({ least, most, above, below })` accept a number in a range. The error names the range.
+- `decodeNullable(decoder)` accepts `null` as a value.
+- `present(fields)` leaves out each field with the value `undefined`, and `Present<T>` is its type with optional keys. `decodePresentFields(shape)` is `decodeFields` with such a record.

@@ -114,6 +114,7 @@ The entry `@mark1russell7/optional/read` reads unknown values, for example the v
 | `isRecord(value)` | `true` for an object that is not an array and not `null` |
 | `isPlainObject(value)` | `true` for a record whose prototype is `Object.prototype` or `null`. A class instance, a `Date` and a `Map` give `false`. |
 | `readText`, `readNumber`, `readBoolean`, `readRecord` | A text with no space at its ends (a blank text gives `undefined`), a finite number, a boolean, a record |
+| `readString`, `stringOf`, `decodeString` | A string with no change, for example a password or an edited text. An empty string stays. |
 | `readTime(value)` | The milliseconds of an ISO 8601 text: a date, or a date and a time with a zone. Other texts give `undefined`. |
 | `readHttpTime(value)` | The milliseconds of a date of HTTP (RFC 9110) or of mail and RSS (RFC 5322), for example `Wed, 18 Nov 2026 10:30:00 GMT` |
 | `readArray(value, item)` | The items that the reader `item` reads. The reader drops each other item. |
@@ -121,6 +122,10 @@ The entry `@mark1russell7/optional/read` reads unknown values, for example the v
 | `decodeText`, `decodeNumber`, `decodeBoolean`, `decodeTime`, `decodeHttpTime`, `decodeRecord`, `decoderOf(reader, expected)` | Decoders of one value |
 | `decodeArray(item)`, `decodeFields(shape)`, `decodeOptional(decoder)` | Decoders of an array, of a record and of an optional value |
 | `decodeFields(shape, { unknown: "refuse" })` | A decoder of a record that refuses each field that `shape` does not name. A misspelled key of a file gives an error. |
+| `decodePresentFields(shape, options)` | As `decodeFields`, but an absent field has no key in the record, and an optional key in its type |
+| `present(fields)`, `Present<T>` | A record with no field that is `undefined`, and its type with optional keys. Use it with a result of `checkFields`. |
+| `decodeInteger({ least, most })` | A decoder of a safe integer in a range, for example a count. The error names the range: `an integer of 0 or more`. |
+| `decodeNumberIn({ least, most, above, below })` | A decoder of a finite number in a range. The limits `least` and `most` are in the range, and `above` and `below` are not. |
 | `decodeOneOf(values, expected)` | A decoder of a text that is one of `values`, for example the ids of a table |
 | `readPointer(document, pointer)` | The value that a JSON Pointer (RFC 6901) names, for example `/items/0/id`, or `undefined`. The escapes `~0` and `~1` work. It reads only own fields. |
 | `parsePointer(pointer)`, `formatPointer(path)`, `readStep(value, step)` | The steps of a pointer with the escapes undone, the pointer of a path, and one step of a read. A bad pointer gives `undefined`. |
@@ -128,6 +133,7 @@ The entry `@mark1russell7/optional/read` reads unknown values, for example the v
 | `decodeError(path, expected, value)` | The error of a bad field, for a decoder that examines a rule between fields |
 | `decodePattern(pattern, expected)` | A decoder of a text that agrees with a pattern of JSON Schema (flag `u`, not anchored). It does not change the text. |
 | `decodeAbsentOr(decoder)` | A decoder of a field that can be absent. Only `undefined` is absent: `null` goes to `decoder`. |
+| `decodeNullable(decoder)` | A decoder that gives `null` for `null`. Each other value goes to `decoder`, also `undefined`. |
 | `checkFields(shape, options)` | A check of a record that gives one error for each bad field, not only the first. `decodeFields` gives the first of these errors. |
 | `decodeUniqueList(item, expected, keyOf)` | A decoder of a list with one item or more and no two items with the same key |
 | `decodeJson`, `jsonDecoder({ maxDepth })`, `JsonValue` | A decoder of a JSON value: finite numbers, no lone surrogate, only lists and plain objects, `DEFAULT_JSON_DEPTH` (64) levels or less |
