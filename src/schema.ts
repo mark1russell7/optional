@@ -64,6 +64,9 @@ export interface SchemaLimits {
    * The most steps of one check. One schema on one place of the value is one step. The checker also counts the compared
    * records and lists, and one step for 16 fields, names or characters that it reads. With the rule `linear` for
    * patterns, it counts the upper bound of the steps of each pattern in the same way.
+   *
+   * The read of a schema has the same limit. It counts 1000 steps for each new read of a record that is at more than one
+   * address. Only a schema that a program made has such records, because JSON text has no shared records.
    */
   readonly maxSteps: number;
   /** The most errors of one check, and the most problems of one schema. A check with more errors gives one more error, which names the limit. */
@@ -344,6 +347,9 @@ interface Registry {
   readonly references: Reference[];
   readonly problems: SchemaProblem[];
   readonly maxDepth: number;
+  readonly maxSteps: number;
+  // The new reads of shared records: the plans that are not the first plan of their record.
+  again: number;
   // `true` refuses each pattern that has no linear bound.
   readonly linear: boolean;
 }
@@ -463,6 +469,9 @@ function readSchema(registry: Registry, unread: Unread): Node {
   }
 }
 
+// The steps of a new read of a shared record. The read makes one more plan, and it looks through the other plans of the record.
+const STEPS_OF_A_NEW_READ = 1000;
+
 // This function reads one schema. It asks for the node of each schema below it with `yield`. It gives the plan of a
 // record, or the boolean. A problem goes to the registry, and the read continues, so one call gives each problem of a schema.
 function* schemaReader(registry: Registry, { raw, base: parentBase, document, pointer, depth }: Unread): Generator<Unread, Node, Node> {
@@ -497,6 +506,11 @@ function* schemaReader(registry: Registry, { raw, base: parentBase, document, po
   const first = registry.plans.get(raw);
   const known = planWith(first, base);
   if (known !== undefined) return known;
+  // A schema that a program made can have one record at a count of addresses that doubles at each level.
+  if (first !== undefined && ++registry.again * STEPS_OF_A_NEW_READ > registry.maxSteps) {
+    if (!registry.problems.some((problem) => problem.keyword === "maxSteps")) registry.problems.push({ document, pointer, keyword: "maxSteps", problem: `the read of the schema has more than ${registry.maxSteps} steps, because it has shared records at too many addresses` });
+    return first;
+  }
   const plan = blankPlan(base, document, pointer);
   if (first === undefined) registry.plans.set(raw, plan);
   else [plan.other, first.other] = [first.other, plan];
@@ -1527,6 +1541,8 @@ export function schemaChecker<T = unknown>(schema: unknown, options: SchemaOptio
     references: [],
     problems,
     maxDepth: limits.maxDepth,
+    maxSteps: limits.maxSteps,
+    again: 0,
     linear: options.patterns === "linear",
   };
   let root: Node = true;

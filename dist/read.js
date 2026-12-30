@@ -232,13 +232,16 @@ export const decodeNumber = decoderOf(readNumber, "number");
  * This function makes a decoder of an integer in a range, for example `decodeInteger({ least: 0 })` for a count. An
  * integer outside the range of `Number.isSafeInteger` gives an error, because such a number is not exact. The expected
  * name gives the range, for example `an integer from 1 to 9`. A range with no integer, and a limit that is not a safe
- * integer, throw a `RangeError` when the decoder is made.
+ * integer, throw a `RangeError` when the decoder is made. The limits `above` and `below` of `NumberRange` do too.
  */
 export function decodeInteger(range = {}) {
     const { least = Number.MIN_SAFE_INTEGER, most = Number.MAX_SAFE_INTEGER } = range;
+    // A `NumberRange` is an `IntegerRange` for TypeScript, so a call can have a limit that this decoder does not apply.
+    if (fieldOf(range, "above") !== undefined || fieldOf(range, "below") !== undefined)
+        throw new RangeError("a range of integers has only the limits least and most");
     if (!Number.isSafeInteger(least) || !Number.isSafeInteger(most) || least > most)
         throw new RangeError("a range of integers has safe integers as its limits, and least is not more than most");
-    return decoderOf((value) => (typeof value === "number" && Number.isSafeInteger(value) && value >= least && value <= most ? value : undefined), `an integer${rangeWords(present({ least: range.least, most: range.most }))}`);
+    return decoderOf((value) => (typeof value === "number" && Number.isSafeInteger(value) && value >= least && value <= most ? value : undefined), `an integer${rangeWords(range)}`);
 }
 /**
  * This function makes a decoder of a finite number in a range, for example `decodeNumberIn({ above: 0 })` for a price.

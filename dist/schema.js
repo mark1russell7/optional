@@ -250,6 +250,8 @@ function readSchema(registry, unread) {
         step = reader.next(step.value);
     }
 }
+// The steps of a new read of a shared record. The read makes one more plan, and it looks through the other plans of the record.
+const STEPS_OF_A_NEW_READ = 1000;
 // This function reads one schema. It asks for the node of each schema below it with `yield`. It gives the plan of a
 // record, or the boolean. A problem goes to the registry, and the read continues, so one call gives each problem of a schema.
 function* schemaReader(registry, { raw, base: parentBase, document, pointer, depth }) {
@@ -289,6 +291,12 @@ function* schemaReader(registry, { raw, base: parentBase, document, pointer, dep
     const known = planWith(first, base);
     if (known !== undefined)
         return known;
+    // A schema that a program made can have one record at a count of addresses that doubles at each level.
+    if (first !== undefined && ++registry.again * STEPS_OF_A_NEW_READ > registry.maxSteps) {
+        if (!registry.problems.some((problem) => problem.keyword === "maxSteps"))
+            registry.problems.push({ document, pointer, keyword: "maxSteps", problem: `the read of the schema has more than ${registry.maxSteps} steps, because it has shared records at too many addresses` });
+        return first;
+    }
     const plan = blankPlan(base, document, pointer);
     if (first === undefined)
         registry.plans.set(raw, plan);
@@ -1392,6 +1400,8 @@ export function schemaChecker(schema, options = {}) {
         references: [],
         problems,
         maxDepth: limits.maxDepth,
+        maxSteps: limits.maxSteps,
+        again: 0,
         linear: options.patterns === "linear",
     };
     let root = true;

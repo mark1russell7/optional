@@ -130,7 +130,7 @@ export interface NumberRange extends IntegerRange {
  * This function makes a decoder of an integer in a range, for example `decodeInteger({ least: 0 })` for a count. An
  * integer outside the range of `Number.isSafeInteger` gives an error, because such a number is not exact. The expected
  * name gives the range, for example `an integer from 1 to 9`. A range with no integer, and a limit that is not a safe
- * integer, throw a `RangeError` when the decoder is made.
+ * integer, throw a `RangeError` when the decoder is made. The limits `above` and `below` of `NumberRange` do too.
  */
 export declare function decodeInteger(range?: IntegerRange): Decoder<number>;
 /**

@@ -72,6 +72,29 @@ describe("the limit of steps", () => {
     expect(errors).toEqual([{ path: [], pointer: "", schemaPointer: "", keyword: "maxSteps", expected: "a check of 10000 steps or fewer", found: "string" }]);
   });
 
+  /** A schema that a program made from shared records. Each level has the next one two times, below two relative addresses. */
+  function shared(levels: number): Record<string, unknown> {
+    let schema: Record<string, unknown> = { type: "string" };
+    for (let level = 0; level < levels; level++) schema = { allOf: [{ $id: `p${level}/`, allOf: [schema] }, { $id: `q${level}/`, allOf: [schema] }] };
+    return { $id: "https://example.com/", ...schema };
+  }
+
+  it("counts 1000 steps for each new read of a shared record, so the read of a schema ends too", () => {
+    const problems = problemsOf(shared(14), UNTRUSTED_OPTIONS);
+    expect(problems).toMatchObject([{ document: "", keyword: "maxSteps", problem: "the read of the schema has more than 10000000 steps, because it has shared records at too many addresses" }]);
+    // The first read of a record is free, so a schema from JSON text never comes to the limit.
+    expect(problemsOf(JSON.parse(JSON.stringify(shared(8))), { maxSteps: 1 })).toEqual([]);
+  });
+
+  it("reads a shared record again until the limit, and not one time more", () => {
+    // One level: the record is at two addresses, so there is one new read.
+    expect(problemsOf(shared(1), { maxSteps: 1000 })).toEqual([]);
+    expect(problemsOf(shared(1), { maxSteps: 999 })).toMatchObject([{ pointer: "/allOf/1/allOf/0", keyword: "maxSteps" }]);
+    // With no options, there is no limit.
+    expect(checkerOf(shared(6))("a").tag).toBe("ok");
+    expect(checkerOf(shared(6))(1).tag).toBe("err");
+  });
+
   it("is 10,000,000 for untrusted input, which stops the same schema", () => {
     expect(UNTRUSTED_OPTIONS.maxSteps).toBe(10_000_000);
     expect(keywords(errorsOf(doubled(24, true), "x", UNTRUSTED_OPTIONS))).toEqual(["maxSteps"]);

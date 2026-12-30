@@ -204,7 +204,7 @@ const checker = schemaChecker(schema, { ...UNTRUSTED_OPTIONS, errors: "first", m
 | Option | Default | `UNTRUSTED_OPTIONS` | What it does |
 |---|---|---|---|
 | `maxDepth` | no limit | 1000 | Limits the levels of a schema, and of a check. Each step into a field and each step through a `$ref` is one level. |
-| `maxSteps` | no limit | 10,000,000 | Limits the work of one check. One schema on one place of the value is one step. |
+| `maxSteps` | no limit | 10,000,000 | Limits the work of one check. One schema on one place of the value is one step. It also limits the new reads of a record that a program put at more than one address of a schema. |
 | `maxErrors` | no limit | 10,000 | Limits the errors of one check, and the problems of one schema. |
 | `patterns` | `any` | `linear` | With `linear`, the checker refuses a regular expression whose time can grow faster than the text. The refusal is a problem of the schema, with the reason. |
 | `values` | `any` | `json` | With `json`, the check refuses each value that JSON does not have, for example a `Date`, `NaN` or a field with the value `undefined`. |
