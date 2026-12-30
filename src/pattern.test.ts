@@ -6,7 +6,7 @@ import { MOST_FIXED_STEPS, MOST_PATTERN_LENGTH, MOST_STEPS_PER_CHARACTER, patter
 // The property test has its own form of a pattern and its own matcher. The matcher tries the paths in the order of a
 // JavaScript engine, and it counts its steps. Thus the test reads no time, and it does not use the parser of the rule.
 type Form =
-  | { readonly kind: "set"; readonly text: string; readonly has: (sign: string) => boolean }
+  | { readonly kind: "set"; readonly text: string; readonly old?: string; readonly has: (sign: string) => boolean }
   | { readonly kind: "start" | "end" }
   | { readonly kind: "look"; readonly part: Form; readonly not: boolean }
   | { readonly kind: "sequence" | "choice"; readonly parts: readonly Form[] }
@@ -16,8 +16,8 @@ const LINE_ENDS = "\n\r\u2028\u2029";
 const SETS: readonly Form[] = [
   { kind: "set", text: "a", has: (sign) => sign === "a" },
   { kind: "set", text: "b", has: (sign) => sign === "b" },
-  { kind: "set", text: "-", has: (sign) => sign === "-" },
-  { kind: "set", text: "é", has: (sign) => sign === "é" },
+  { kind: "set", text: "-", old: "\\-", has: (sign) => sign === "-" },
+  { kind: "set", text: "é", old: "\\é", has: (sign) => sign === "é" },
   { kind: "set", text: "[ab]", has: (sign) => sign === "a" || sign === "b" },
   { kind: "set", text: "[^a]", has: (sign) => sign !== "a" },
   { kind: "set", text: "\\w", has: (sign) => /[A-Za-z0-9_]/.test(sign) },
@@ -32,22 +32,24 @@ const countText = (least: number, most: number): string => {
   return least === most ? `{${least}}` : `{${least},${most}}`;
 };
 
-function textOf(form: Form): string {
+// This function gives the text of a pattern. With `old`, it writes the escapes that only the old mode permits.
+function textOf(form: Form, old = false): string {
+  const inner = (part: Form): string => textOf(part, old);
   switch (form.kind) {
     case "set":
-      return form.text;
+      return old ? (form.old ?? form.text) : form.text;
     case "start":
       return "^";
     case "end":
       return "$";
     case "look":
-      return `(?${form.not ? "!" : "="}${textOf(form.part)})`;
+      return `(?${form.not ? "!" : "="}${inner(form.part)})`;
     case "sequence":
-      return form.parts.map((part) => (part.kind === "choice" ? `(?:${textOf(part)})` : textOf(part))).join("");
+      return form.parts.map((part) => (part.kind === "choice" ? `(?:${inner(part)})` : inner(part))).join("");
     case "choice":
-      return form.parts.map(textOf).join("|");
+      return form.parts.map(inner).join("|");
     case "repeat":
-      return `${form.part.kind === "set" ? form.part.text : `(?:${textOf(form.part)})`}${countText(form.least, form.most)}${form.lazy ? "?" : ""}`;
+      return `${form.part.kind === "set" ? inner(form.part) : `(?:${inner(form.part)})`}${countText(form.least, form.most)}${form.lazy ? "?" : ""}`;
   }
 }
 
@@ -198,7 +200,7 @@ describe("patternBound", () => {
         const source = textOf(made);
         const bound = patternBound(source, true);
         // The old mode permits an escape of each sign and of each character that is not ASCII. The answer is the same.
-        if (!source.includes("\\p")) expect(patternBound(source.replace(/[-é]/g, "\\$&"), false), source).toEqual(bound);
+        if (!source.includes("\\p")) expect(patternBound(textOf(made, true), false), source).toEqual(bound);
         if (typeof bound === "string") return;
         accepted++;
         if (/[*+]|,\}/.test(source)) repeats++;
