@@ -106,6 +106,7 @@ function blankPlan(base, document, pointer) {
         dynamicRef: undefined,
         dynamicName: undefined,
         type: undefined,
+        typeText: "",
         enum: undefined,
         hasConst: false,
         const: undefined,
@@ -326,8 +327,10 @@ function* schemaReader(registry, { raw, base: parentBase, document, pointer, dep
                 break;
             case "type": {
                 const names = Array.isArray(value) ? value : [value];
-                if (names.length > 0 && names.every((name) => typeof name === "string" && TYPES.has(name)))
+                if (names.length > 0 && names.every((name) => typeof name === "string" && TYPES.has(name))) {
                     plan.type = [...new Set(names)];
+                    plan.typeText = names.join(" or ");
+                }
                 else
                     bad(key, "a type is one of null, boolean, object, array, number, string and integer, or an array of them");
                 break;
@@ -976,7 +979,7 @@ function acceptsKind(plan, value, at, from, run, errors) {
     let valid = true;
     if (plan.type !== undefined && !plan.type.some((type) => isType(type, value))) {
         valid = false;
-        if (refuse(run, errors, value, at, from, "type", plan.type.join(" or ")))
+        if (refuse(run, errors, value, at, from, "type", plan.typeText))
             return valid;
     }
     if (plan.enum !== undefined) {

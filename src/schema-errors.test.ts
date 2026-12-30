@@ -23,6 +23,7 @@ const LONG = "a".repeat(61);
 const REFUSALS: readonly (readonly [keyword: string, schema: unknown, value: unknown, errors: readonly SchemaError[]])[] = [
   ["type", { type: "string" }, 1, [bad([], "type", "/type", "string", "number")]],
   ["type", { type: ["string", "null"] }, 1, [bad([], "type", "/type", "string or null", "number")]],
+  ["type", { type: ["string", "string"] }, 1, [bad([], "type", "/type", "string or string", "number")]],
   ["type", { type: "integer" }, 1.5, [bad([], "type", "/type", "integer", "number")]],
   ["enum", { enum: ["a", 1, null] }, "b", [bad([], "enum", "/enum", 'one of "a",1,null', "string")]],
   ["enum", { enum: [LONG, 1] }, "b", [bad([], "enum", "/enum", "one of the 2 values of the schema", "string")]],

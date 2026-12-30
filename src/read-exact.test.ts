@@ -70,8 +70,10 @@ describe("decodeInteger", () => {
     expect(decode(2n)).toEqual(refusal(expected, "bigint"));
   });
 
-  it("has no range by default", () => {
+  it("has no range by default, and names only the limits that it has", () => {
     expect(decodeInteger()(-4)).toEqual(ok(-4));
+    const range: NumberRange = { least: 1, below: 5 };
+    expect(decodeInteger(range)(0)).toEqual(refusal("an integer of 1 or more", "number"));
   });
 
   it("refuses a bad range when it is made", () => {

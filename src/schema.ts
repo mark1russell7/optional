@@ -221,6 +221,8 @@ interface Plan {
   // The name of the `$dynamicAnchor` of the first target of `$dynamicRef`, when that target has one.
   dynamicName: string | undefined;
   type: readonly string[] | undefined;
+  // The names of `type` for an error, as the schema writes them.
+  typeText: string;
   enum: readonly unknown[] | undefined;
   hasConst: boolean;
   const: unknown;
@@ -275,6 +277,7 @@ function blankPlan(base: string, document: string, pointer: string): Plan {
     dynamicRef: undefined,
     dynamicName: undefined,
     type: undefined,
+    typeText: "",
     enum: undefined,
     hasConst: false,
     const: undefined,
@@ -524,8 +527,10 @@ function* schemaReader(registry: Registry, { raw, base: parentBase, document, po
         break;
       case "type": {
         const names: readonly unknown[] = Array.isArray(value) ? value : [value];
-        if (names.length > 0 && names.every((name): name is string => typeof name === "string" && TYPES.has(name))) plan.type = [...new Set(names)];
-        else bad(key, "a type is one of null, boolean, object, array, number, string and integer, or an array of them");
+        if (names.length > 0 && names.every((name): name is string => typeof name === "string" && TYPES.has(name))) {
+          plan.type = [...new Set(names)];
+          plan.typeText = names.join(" or ");
+        } else bad(key, "a type is one of null, boolean, object, array, number, string and integer, or an array of them");
         break;
       }
       case "enum":
@@ -1157,7 +1162,7 @@ function acceptsKind(plan: Plan, value: unknown, at: Trail, from: Step, run: Run
   let valid = true;
   if (plan.type !== undefined && !plan.type.some((type) => isType(type, value))) {
     valid = false;
-    if (refuse(run, errors, value, at, from, "type", plan.type.join(" or "))) return valid;
+    if (refuse(run, errors, value, at, from, "type", plan.typeText)) return valid;
   }
   if (plan.enum !== undefined) {
     spend(run, smallSteps(plan.enum.length));

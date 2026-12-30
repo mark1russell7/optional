@@ -238,7 +238,7 @@ export function decodeInteger(range = {}) {
     const { least = Number.MIN_SAFE_INTEGER, most = Number.MAX_SAFE_INTEGER } = range;
     if (!Number.isSafeInteger(least) || !Number.isSafeInteger(most) || least > most)
         throw new RangeError("a range of integers has safe integers as its limits, and least is not more than most");
-    return decoderOf((value) => (typeof value === "number" && Number.isSafeInteger(value) && value >= least && value <= most ? value : undefined), `an integer${rangeWords(range)}`);
+    return decoderOf((value) => (typeof value === "number" && Number.isSafeInteger(value) && value >= least && value <= most ? value : undefined), `an integer${rangeWords(present({ least: range.least, most: range.most }))}`);
 }
 /**
  * This function makes a decoder of a finite number in a range, for example `decodeNumberIn({ above: 0 })` for a price.
