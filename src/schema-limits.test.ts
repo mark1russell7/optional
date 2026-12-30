@@ -101,6 +101,17 @@ describe("the limit of steps", () => {
     expect(keywords(errorsOf(schema, value, { maxSteps: 1_000 }))).toContain("maxSteps");
   });
 
+  it("counts the bound of a pattern with the rule linear", () => {
+    // The bound of the pattern is larger than one read of the text, so the same limit stops the check before.
+    const schema = { allOf: Array.from({ length: 10 }, () => ({ pattern: "a{0,20}b|a" })), patternProperties: { "a{0,20}b|a": true } };
+    const text = "a".repeat(16_000);
+    for (const value of [text, { [text]: 1 }]) {
+      const rounds = typeof value === "string" ? schema : { allOf: Array.from({ length: 10 }, () => ({ patternProperties: schema.patternProperties })) };
+      expect(errorsOf(rounds, value, { maxSteps: 15_000 })).toEqual([]);
+      expect(keywords(errorsOf(rounds, value, { maxSteps: 15_000, patterns: "linear" }))).toEqual(["maxSteps"]);
+    }
+  });
+
   it("permits a list of 1,000,000 items by default", () => {
     expect(checkerOf({ type: "array", items: { type: "integer", minimum: 0 } })(Array.from({ length: 1_000_000 }, (_, index) => index)).tag).toBe("ok");
   });
@@ -181,7 +192,9 @@ describe("the limit of errors", () => {
     const errors = errorsOf(texts, numbers(100), { maxErrors: 3 });
     expect(errors.map((error) => [error.pointer, error.keyword])).toEqual([["/0", "type"], ["/1", "type"], ["/2", "type"], ["", "maxErrors"]]);
     expect(errors.at(-1)).toMatchObject({ path: [], schemaPointer: "", expected: "a check of 3 errors or fewer", found: "array" });
-    expect(keywords(errorsOf(texts, numbers(2), { maxErrors: 3 }))).toEqual(["type", "type"]);
+    // A list with as many errors as the limit is complete, so it has no error of the limit.
+    expect(keywords(errorsOf(texts, numbers(3), { maxErrors: 3 }))).toEqual(["type", "type", "type"]);
+    expect(keywords(errorsOf(texts, numbers(4), { maxErrors: 3 }))).toEqual(["type", "type", "type", "maxErrors"]);
   });
 
   it("has a default of 10,000", () => {

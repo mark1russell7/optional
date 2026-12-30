@@ -7,7 +7,7 @@
  */
 
 import { err, ok, type Result } from "./index.js";
-import { patternBound } from "./pattern.js";
+import { patternBound, type PatternBound } from "./pattern.js";
 import { isRecord, kindOf, type DecodeError, type Decoder, type Fields, type Path, type ValueKind } from "./read.js";
 
 /** A JSON Schema: a record of keywords, or a boolean. The schema `true` accepts each value, and `false` refuses each value. */
@@ -58,10 +58,11 @@ export interface SchemaLimits {
   readonly maxDepth: number;
   /**
    * The most steps of one check. One schema on one place of the value is one step. The checker also counts the compared
-   * records and lists, and one step for 16 fields, names or characters that it reads.
+   * records and lists, and one step for 16 fields, names or characters that it reads. With the rule `linear` for
+   * patterns, it counts the upper bound of the steps of each pattern in the same way.
    */
   readonly maxSteps: number;
-  /** The most errors of one check, and the most problems of one schema. At the limit, one more error names it. */
+  /** The most errors of one check, and the most problems of one schema. A check with more errors gives one more error, which names the limit. */
   readonly maxErrors: number;
 }
 
@@ -202,7 +203,7 @@ interface Plan {
   const: unknown;
   minLength: number | undefined;
   maxLength: number | undefined;
-  pattern: RegExp | undefined;
+  pattern: Pattern | undefined;
   minimum: number | undefined;
   maximum: number | undefined;
   exclusiveMinimum: number | undefined;
@@ -222,7 +223,7 @@ interface Plan {
   dependentRequired: readonly (readonly [string, readonly string[]])[] | undefined;
   properties: ReadonlyMap<string, Node> | undefined;
   // Each pattern: the regular expression, its schema and the text of the pattern in the schema.
-  patternProperties: readonly (readonly [RegExp, Node, string])[] | undefined;
+  patternProperties: readonly (readonly [Pattern, Node, string])[] | undefined;
   additionalProperties: Node | undefined;
   propertyNames: Node | undefined;
   dependentSchemas: readonly (readonly [string, Node])[] | undefined;
@@ -383,12 +384,21 @@ function regexOf(source: string): RegExp | undefined {
   }
 }
 
+// A regular expression of a schema. The bound gives the steps that a check counts for it.
+interface Pattern {
+  readonly regex: RegExp;
+  readonly bound: PatternBound;
+}
+
+// The bound of a pattern that the rule `any` accepts: one read of the text. The time of such a pattern can be longer.
+const READ_ONCE: PatternBound = { fixed: 0, perCharacter: 1 };
+
 // This function gives the regular expression of a pattern, or the problem of the pattern under the rule of the options.
-function patternOf(registry: Registry, source: string): RegExp | string {
+function patternOf(registry: Registry, source: string): Pattern | string {
   const regex = regexOf(source);
   if (regex === undefined) return "the text of a regular expression";
-  const bound = registry.linear ? patternBound(source, regex.unicode) : undefined;
-  return typeof bound === "string" ? `a pattern with a linear time, but ${bound}` : regex;
+  const bound = registry.linear ? patternBound(source, regex.unicode) : READ_ONCE;
+  return typeof bound === "string" ? `a pattern with a linear time, but ${bound}` : { regex, bound };
 }
 
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
@@ -541,7 +551,7 @@ function readSchema(registry: Registry, raw: unknown, parentBase: string, docume
         if (key === "properties") plan.properties = new Map(entries);
         else if (key === "dependentSchemas") plan.dependentSchemas = entries;
         else if (key === "patternProperties") {
-          const patterns: (readonly [RegExp, Node, string])[] = [];
+          const patterns: (readonly [Pattern, Node, string])[] = [];
           for (const [source, node] of entries) {
             const regex = patternOf(registry, source);
             if (typeof regex === "string") bad(key, `the key ${JSON.stringify(source)} is not ${regex}`);
@@ -708,6 +718,13 @@ function spend(run: Run, steps: number): void {
 
 // The steps of a loop with little work at each turn, for example the read of the names of a record.
 const smallSteps = (count: number): number => count >>> 4;
+
+// This function tells if a pattern matches a text. It first counts the steps of the bound of the pattern. The count can be
+// larger than 32 bits, so it does not use `smallSteps`.
+function matches(run: Run, pattern: Pattern, text: string): boolean {
+  spend(run, Math.floor((pattern.bound.fixed + pattern.bound.perCharacter * text.length) / 16));
+  return pattern.regex.test(text);
+}
 
 function fault(at: Trail, from: Step, keyword: string, ownStep: boolean, expected: string, found: ValueKind, key?: string): SchemaError {
   // The trail goes from the field up to the root, so the path is made in the reverse order. A missing field `key` is the last part.
@@ -1014,10 +1031,9 @@ function acceptsText(plan: Plan, value: string, at: Trail, from: Step, run: Run,
     }
   }
   if (plan.pattern !== undefined) {
-    spend(run, smallSteps(value.length));
-    if (!plan.pattern.test(value)) {
+    if (!matches(run, plan.pattern, value)) {
       valid = false;
-      refuse(run, errors, value, at, from, "pattern", `a text that matches ${plan.pattern.source}`);
+      refuse(run, errors, value, at, from, "pattern", `a text that matches ${plan.pattern.regex.source}`);
     }
   }
   return valid;
@@ -1167,9 +1183,9 @@ function acceptsField(plan: Plan, value: unknown, key: string, at: Trail, from: 
     }
   }
   if (plan.patternProperties !== undefined) {
-    for (const [regex, node, source] of plan.patternProperties) {
-      spend(run, 1 + smallSteps(key.length));
-      if (!regex.test(key)) continue;
+    for (const [pattern, node, source] of plan.patternProperties) {
+      spend(run, 1);
+      if (!matches(run, pattern, key)) continue;
       named = true;
       if (accepts(node, value, { up: at, key }, stepOf(from, "patternProperties", source), run, errors, undefined)) continue;
       if (isFull(run, errors)) return false;
@@ -1291,14 +1307,16 @@ function limitError(limit: keyof SchemaLimits, value: unknown, expected: string)
 const FIRST_CHECKERS: WeakMap<SchemaChecker<never>, SchemaChecker<never>> = /* @__PURE__ */ new WeakMap();
 
 function checkerOf<T>(root: Node, dynamics: ReadonlyMap<string, Plan>, limits: SchemaLimits, first: boolean): SchemaChecker<T> {
-  const own: SchemaLimits = first ? { ...limits, maxErrors: 1 } : limits;
+  // The mode `all` looks for one error more than the limit, because a full list with no more errors is complete.
+  const own: SchemaLimits = { ...limits, maxErrors: first ? 1 : limits.maxErrors + 1 };
   return (value) => {
     const errors: SchemaError[] = [];
     const run: Run = { scope: [], dynamics, active: [], limits: own, depth: 0, steps: limits.maxSteps, held: 0 };
     try {
       if (accepts(root, value, undefined, undefined, run, errors, undefined)) return ok(value as T);
-      if (!first && run.held >= limits.maxErrors) throw new Stop("maxErrors");
+      if (errors.length > limits.maxErrors) throw new Stop("maxErrors");
     } catch (reason) {
+      errors.length = Math.min(errors.length, limits.maxErrors);
       if (reason instanceof Stop) errors.push(limitError(reason.limit, value, `a check of ${limits[reason.limit]} ${LIMIT_WORDS[reason.limit]} or fewer`));
       else if (isStackEnd(reason)) errors.push(limitError("maxDepth", value, "a check with fewer levels, because the stack of the program is full"));
       else throw reason;

@@ -240,7 +240,8 @@ describe("patternBound", () => {
             const orders = ordersOf(made);
             const isSlow = ["a", "b", "ab", "aab"].some((again) => {
               const steps = (count: number): number => search(orders, `${again.repeat(count)}!`, 200_000).steps;
-              return steps(100) > 3 * steps(50);
+              // A search that comes to its last step on the short text is slow too: the counts of the two texts are then equal.
+              return steps(50) > 200_000 || steps(100) > 3 * steps(50);
             });
             if (!isSlow) continue;
             slow++;

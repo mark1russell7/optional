@@ -209,13 +209,15 @@ function regexOf(source) {
         }
     }
 }
+// The bound of a pattern that the rule `any` accepts: one read of the text. The time of such a pattern can be longer.
+const READ_ONCE = { fixed: 0, perCharacter: 1 };
 // This function gives the regular expression of a pattern, or the problem of the pattern under the rule of the options.
 function patternOf(registry, source) {
     const regex = regexOf(source);
     if (regex === undefined)
         return "the text of a regular expression";
-    const bound = registry.linear ? patternBound(source, regex.unicode) : undefined;
-    return typeof bound === "string" ? `a pattern with a linear time, but ${bound}` : regex;
+    const bound = registry.linear ? patternBound(source, regex.unicode) : READ_ONCE;
+    return typeof bound === "string" ? `a pattern with a linear time, but ${bound}` : { regex, bound };
 }
 const isCount = (value) => typeof value === "number" && Number.isInteger(value) && value >= 0;
 const isNames = (value) => Array.isArray(value) && value.every((name) => typeof name === "string");
@@ -541,6 +543,12 @@ function spend(run, steps) {
 }
 // The steps of a loop with little work at each turn, for example the read of the names of a record.
 const smallSteps = (count) => count >>> 4;
+// This function tells if a pattern matches a text. It first counts the steps of the bound of the pattern. The count can be
+// larger than 32 bits, so it does not use `smallSteps`.
+function matches(run, pattern, text) {
+    spend(run, Math.floor((pattern.bound.fixed + pattern.bound.perCharacter * text.length) / 16));
+    return pattern.regex.test(text);
+}
 function fault(at, from, keyword, ownStep, expected, found, key) {
     // The trail goes from the field up to the root, so the path is made in the reverse order. A missing field `key` is the last part.
     const path = key === undefined ? [] : [key];
@@ -874,10 +882,9 @@ function acceptsText(plan, value, at, from, run, errors) {
         }
     }
     if (plan.pattern !== undefined) {
-        spend(run, smallSteps(value.length));
-        if (!plan.pattern.test(value)) {
+        if (!matches(run, plan.pattern, value)) {
             valid = false;
-            refuse(run, errors, value, at, from, "pattern", `a text that matches ${plan.pattern.source}`);
+            refuse(run, errors, value, at, from, "pattern", `a text that matches ${plan.pattern.regex.source}`);
         }
     }
     return valid;
@@ -1053,9 +1060,9 @@ function acceptsField(plan, value, key, at, from, run, errors, local) {
         }
     }
     if (plan.patternProperties !== undefined) {
-        for (const [regex, node, source] of plan.patternProperties) {
-            spend(run, 1 + smallSteps(key.length));
-            if (!regex.test(key))
+        for (const [pattern, node, source] of plan.patternProperties) {
+            spend(run, 1);
+            if (!matches(run, pattern, key))
                 continue;
             named = true;
             if (accepts(node, value, { up: at, key }, stepOf(from, "patternProperties", source), run, errors, undefined))
@@ -1194,17 +1201,19 @@ function limitError(limit, value, expected) {
 // The checker with the mode `first` of a checker with the mode `all`. `schemaDecoder` uses it, because it gives one error.
 const FIRST_CHECKERS = /* @__PURE__ */ new WeakMap();
 function checkerOf(root, dynamics, limits, first) {
-    const own = first ? { ...limits, maxErrors: 1 } : limits;
+    // The mode `all` looks for one error more than the limit, because a full list with no more errors is complete.
+    const own = { ...limits, maxErrors: first ? 1 : limits.maxErrors + 1 };
     return (value) => {
         const errors = [];
         const run = { scope: [], dynamics, active: [], limits: own, depth: 0, steps: limits.maxSteps, held: 0 };
         try {
             if (accepts(root, value, undefined, undefined, run, errors, undefined))
                 return ok(value);
-            if (!first && run.held >= limits.maxErrors)
+            if (errors.length > limits.maxErrors)
                 throw new Stop("maxErrors");
         }
         catch (reason) {
+            errors.length = Math.min(errors.length, limits.maxErrors);
             if (reason instanceof Stop)
                 errors.push(limitError(reason.limit, value, `a check of ${limits[reason.limit]} ${LIMIT_WORDS[reason.limit]} or fewer`));
             else if (isStackEnd(reason))
