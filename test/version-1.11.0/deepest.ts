@@ -1,22 +1,26 @@
 // This program finds the deepest input that version 1.11.0 accepts for each kind of level, and gives it to the build of
 // dist/. It writes the names of the cases that the build refuses, as JSON. Start it with the flags of FLAGS in the test:
 // with the interpreter only, a frame of the stack always has the same size, so each run finds the same depth.
-import { schemaChecker as last } from "./schema.js";
-import { schemaChecker as present } from "../../dist/schema.js";
+type Read = typeof import("../../src/schema.ts").schemaChecker;
+type Wrap = (value: unknown) => unknown;
+type Input = (levels: number) => readonly [schema: unknown, value: unknown];
 
-const list = (value) => [value];
-const field = (value) => ({ a: value });
-const nested = (levels, end, wrap) => {
+const readerOf = async (file: string): Promise<Read> => ((await import(new URL(file, import.meta.url).href)) as { readonly schemaChecker: Read }).schemaChecker;
+const [last, present] = [await readerOf("./schema.js"), await readerOf("../../dist/schema.js")];
+
+const list: Wrap = (value) => [value];
+const field: Wrap = (value) => ({ a: value });
+const nested = (levels: number, end: unknown, wrap: Wrap): unknown => {
   let value = end;
   for (let level = 1; level < levels; level++) value = wrap(value);
   return value;
 };
-const lists = (schema) => (levels) => [schema, nested(levels, [], list)];
-const records = (schema) => (levels) => [schema, nested(levels, {}, field)];
-const schemas = (wrap) => (levels) => [nested(levels, true, wrap), 1];
+const lists = (schema: unknown): Input => (levels) => [schema, nested(levels, [], list)];
+const records = (schema: unknown): Input => (levels) => [schema, nested(levels, {}, field)];
+const schemas = (wrap: Wrap): Input => (levels) => [nested(levels, true, wrap), 1];
 const again = { $ref: "#" };
 
-const CASES = {
+const CASES: Readonly<Record<string, Input>> = {
   items: lists({ type: "array", items: again }),
   prefixItems: lists({ prefixItems: [again] }),
   contains: lists({ anyOf: [{ maxItems: 0 }, { contains: again }] }),
@@ -41,7 +45,7 @@ const CASES = {
   uniqueItems: (levels) => [{ uniqueItems: true }, [nested(levels, [], list), nested(levels + 1, [], list)]],
 };
 
-function accepts(schemaChecker, [schema, value]) {
+function accepts(schemaChecker: Read, [schema, value]: ReturnType<Input>): boolean {
   try {
     const checker = schemaChecker(schema);
     return checker.tag === "ok" && checker.value(value).tag === "ok";
@@ -50,7 +54,7 @@ function accepts(schemaChecker, [schema, value]) {
   }
 }
 
-const depths = {};
+const depths: Record<string, { readonly levels: number; readonly accepted: boolean }> = {};
 for (const [name, input] of Object.entries(CASES)) {
   let [low, high] = [1, 20_000];
   while (high - low > 1) {

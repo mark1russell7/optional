@@ -130,7 +130,7 @@ describe("the results of version 1.11.0", () => {
 
   it("hold for the deepest input of each kind that version 1.11.0 accepts", () => {
     // With the interpreter only, each run finds the same depth.
-    const text = execFileSync(process.execPath, ["--no-opt", "--no-sparkplug", "--no-maglev", fileURLToPath(new URL("../test/version-1.11.0/deepest.mjs", import.meta.url))], { encoding: "utf8" });
+    const text = execFileSync(process.execPath, ["--no-opt", "--no-sparkplug", "--no-maglev", fileURLToPath(new URL("../test/version-1.11.0/deepest.ts", import.meta.url))], { encoding: "utf8" });
     const depths = Object.entries(JSON.parse(text) as Readonly<Record<string, { readonly levels: number; readonly accepted: boolean }>>);
     expect(depths.length).toBeGreaterThan(20);
     expect(depths.filter(([, { accepted }]) => !accepted)).toEqual([]);
