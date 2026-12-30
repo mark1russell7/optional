@@ -1317,17 +1317,19 @@ function limitsOf(options, problems) {
         problems.push({ document: "", pointer: "", keyword, problem });
     };
     for (const name of LIMITS) {
-        const value = options[name] ?? Infinity;
+        // JSON writes `Infinity` as `null`, so `null` is a bad value and not an absent option.
+        const value = options[name] === undefined ? Infinity : options[name];
         if (value === Infinity || (isCount(value) && value > 0))
             limits[name] = value;
         else
             bad(name, `the option ${name} is an integer of 1 or more, or Infinity`);
     }
-    if (!["any", "linear"].includes(options.patterns ?? "any"))
+    const { patterns = "any", values = "any", errors = "all" } = options;
+    if (!["any", "linear"].includes(patterns))
         bad("patterns", "the option patterns is any or linear");
-    if (!["any", "json"].includes(options.values ?? "any"))
+    if (!["any", "json"].includes(values))
         bad("values", "the option values is any or json");
-    if (!["all", "first"].includes(options.errors ?? "all"))
+    if (!["all", "first"].includes(errors))
         bad("errors", "the option errors is all or first");
     return limits;
 }

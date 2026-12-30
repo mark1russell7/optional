@@ -66,6 +66,13 @@ describe("the rule for patterns", () => {
   });
 });
 
+it("refuses the value null of each option, because JSON text can hold it and null is not a limit", () => {
+  const names = ["maxDepth", "maxSteps", "maxErrors", "patterns", "values", "errors"];
+  for (const name of names) expect(problemsOf(true, JSON.parse(`{"${name}":null}`) as SchemaOptions)).toMatchObject([{ document: "", pointer: "", keyword: name }]);
+  // An option with the value undefined is an absent option.
+  expect(problemsOf(true, Object.fromEntries(names.map((name) => [name, undefined])) as SchemaOptions)).toEqual([]);
+});
+
 it("names the limit of a comparison of two values that hold themselves, also with no options", () => {
   const [constant, value]: [unknown[], unknown[]] = [[], []];
   constant.push(constant);

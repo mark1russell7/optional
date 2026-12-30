@@ -8,7 +8,7 @@ The entry `/schema` has options for a schema or a value that a different person 
 - The options `maxDepth`, `maxSteps` and `maxErrors` limit the levels, the work and the errors of a check. With no option, a check has no limit. At a limit, the last error has the name of the limit as its `keyword`.
 - The option `patterns: "linear"` refuses a regular expression whose time can grow faster than the text. The default `any` accepts each regular expression, as before.
 - The option `values: "json"` refuses each value that JSON does not have, for example a `Date`, `NaN` or a field with the value `undefined`. The default `any` applies the schema to each value, as before.
-- One schema record in two places below two `$id` now resolves its references in each place. Before, each place used the targets of the first one.
+- One schema record in two places below two `$id` now resolves its references in each place. Before, each place used the targets of the first one. The checker reads such a record one time for each address, so a program that puts one record at a large number of addresses needs more time. `maxSteps` limits it.
 - The option `errors: "first"` stops a check at the first bad field. `schemaDecoder` always stops there.
 - A value with too many levels for the stack of the program gives a `Result` with the error `maxDepth`, not a `RangeError`. A check uses less of the stack at each level. A deep schema and a deep constant do not use the stack.
 - The time of `uniqueItems` grows with the size of the list, not with its square. The exception is a list of records that are equal in their first 64 levels or first 10,000 parts.

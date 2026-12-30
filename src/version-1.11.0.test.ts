@@ -133,7 +133,7 @@ describe("the results of version 1.11.0", () => {
 
   it("hold for the deepest input of each kind that version 1.11.0 accepts", () => {
     // With the interpreter only, each run finds the same depth. The first releases of Node.js 22 need the flag for the types.
-    const text = execFileSync(process.execPath, ["--no-opt", "--no-sparkplug", "--no-maglev", "--experimental-strip-types", fileURLToPath(new URL("../test/version-1.11.0/deepest.ts", import.meta.url))], { encoding: "utf8" });
+    const text = execFileSync(process.execPath, ["--no-opt", "--no-sparkplug", "--no-maglev", "--experimental-strip-types", fileURLToPath(new URL("../test/version-1.11.0/deepest.ts", import.meta.url))], { encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "" } });
     const depths = Object.entries(JSON.parse(text) as Readonly<Record<string, { readonly levels: number; readonly accepted: boolean }>>);
     expect(depths.length).toBeGreaterThan(20);
     expect(depths.filter(([, { accepted }]) => !accepted)).toEqual([]);
