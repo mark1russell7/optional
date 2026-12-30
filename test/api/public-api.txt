@@ -111,10 +111,12 @@ timeOf: ./read#timeOf
 ## ./schema (dist/schema.d.ts): names
 
 ANNOTATION_KEYWORDS: ./schema#ANNOTATION_KEYWORDS
+DEFAULT_SCHEMA_LIMITS: ./schema#DEFAULT_SCHEMA_LIMITS
 JsonSchema: ./schema#JsonSchema
 SUPPORTED_KEYWORDS: ./schema#SUPPORTED_KEYWORDS
 SchemaChecker: ./schema#SchemaChecker
 SchemaError: ./schema#SchemaError
+SchemaLimits: ./schema#SchemaLimits
 SchemaOptions: ./schema#SchemaOptions
 SchemaProblem: ./schema#SchemaProblem
 SchemaRefusal: ./schema#SchemaRefusal
@@ -509,6 +511,9 @@ export declare function timeOf(value: unknown, key: string): number | undefined;
 ### ./schema#ANNOTATION_KEYWORDS
 export declare const ANNOTATION_KEYWORDS: readonly string[];
 
+### ./schema#DEFAULT_SCHEMA_LIMITS
+export declare const DEFAULT_SCHEMA_LIMITS: SchemaLimits;
+
 ### ./schema#JsonSchema
 export type JsonSchema = boolean | Fields;
 
@@ -525,9 +530,18 @@ export interface SchemaError extends DecodeError {
     readonly schemaPointer: string;
 }
 
+### ./schema#SchemaLimits
+export interface SchemaLimits {
+    readonly maxDepth: number;
+    readonly maxSteps: number;
+    readonly maxErrors: number;
+}
+
 ### ./schema#SchemaOptions
-export interface SchemaOptions {
+export interface SchemaOptions extends Partial<SchemaLimits> {
     readonly schemas?: Readonly<Record<string, unknown>>;
+    readonly patterns?: "any" | "linear";
+    readonly errors?: "all" | "first";
 }
 
 ### ./schema#SchemaProblem
