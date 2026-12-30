@@ -68,4 +68,11 @@ export const CASES: Readonly<Record<string, SpeedCase>> = {
     const records = recordsOf(1000);
     return armOf(() => records.map((record) => checker.value(record)));
   },
+  "check that 1500 records are all different": async (root) => {
+    const { schemaChecker } = await load<Schema>(root, "schema.js");
+    const checker = schemaChecker({ uniqueItems: true });
+    if (checker.tag === "err") throw new Error(`the schema of the case has a problem: ${canonicalJson(checker.error)}`);
+    const records = recordsOf(2000);
+    return armOf(() => checker.value(records).tag);
+  },
 };
