@@ -111,7 +111,6 @@ timeOf: ./read#timeOf
 ## ./schema (dist/schema.d.ts): names
 
 ANNOTATION_KEYWORDS: ./schema#ANNOTATION_KEYWORDS
-DEFAULT_SCHEMA_LIMITS: ./schema#DEFAULT_SCHEMA_LIMITS
 JsonSchema: ./schema#JsonSchema
 SUPPORTED_KEYWORDS: ./schema#SUPPORTED_KEYWORDS
 SchemaChecker: ./schema#SchemaChecker
@@ -121,6 +120,7 @@ SchemaOptions: ./schema#SchemaOptions
 SchemaProblem: ./schema#SchemaProblem
 SchemaRefusal: ./schema#SchemaRefusal
 UNSUPPORTED_KEYWORDS: ./schema#UNSUPPORTED_KEYWORDS
+UNTRUSTED_OPTIONS: ./schema#UNTRUSTED_OPTIONS
 checkSchema: ./schema#checkSchema
 pointerText: ./schema#pointerText
 schemaChecker: ./schema#schemaChecker
@@ -511,9 +511,6 @@ export declare function timeOf(value: unknown, key: string): number | undefined;
 ### ./schema#ANNOTATION_KEYWORDS
 export declare const ANNOTATION_KEYWORDS: readonly string[];
 
-### ./schema#DEFAULT_SCHEMA_LIMITS
-export declare const DEFAULT_SCHEMA_LIMITS: SchemaLimits;
-
 ### ./schema#JsonSchema
 export type JsonSchema = boolean | Fields;
 
@@ -563,6 +560,11 @@ export type SchemaRefusal = {
 
 ### ./schema#UNSUPPORTED_KEYWORDS
 export declare const UNSUPPORTED_KEYWORDS: Readonly<Record<string, string>>;
+
+### ./schema#UNTRUSTED_OPTIONS
+export declare const UNTRUSTED_OPTIONS: SchemaLimits & {
+    readonly patterns: "linear";
+};
 
 ### ./schema#checkSchema
 export declare function checkSchema(schema: unknown, value: unknown, options?: SchemaOptions): Result<unknown, SchemaRefusal>;

@@ -3,7 +3,7 @@ import * as fc from "fast-check";
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { describe, expect, it } from "vitest";
-import { checkSchema, DEFAULT_SCHEMA_LIMITS, schemaChecker, schemaDecoder, type SchemaChecker, type SchemaError, type SchemaOptions, type SchemaProblem } from "./schema.ts";
+import { checkSchema, schemaChecker, schemaDecoder, UNTRUSTED_OPTIONS, type SchemaChecker, type SchemaError, type SchemaOptions, type SchemaProblem } from "./schema.ts";
 
 function checkerOf(schema: unknown, options: SchemaOptions = {}): SchemaChecker {
   const result = schemaChecker(schema, options);
@@ -72,8 +72,9 @@ describe("the limit of steps", () => {
     expect(errors).toEqual([{ path: [], pointer: "", schemaPointer: "", keyword: "maxSteps", expected: "a check of 10000 steps or fewer", found: "string" }]);
   });
 
-  it("has a default that stops the same schema", () => {
-    expect(keywords(errorsOf(doubled(24, true), "x"))).toEqual(["maxSteps"]);
+  it("is 10,000,000 for untrusted input, which stops the same schema", () => {
+    expect(UNTRUSTED_OPTIONS.maxSteps).toBe(10_000_000);
+    expect(keywords(errorsOf(doubled(24, true), "x", UNTRUSTED_OPTIONS))).toEqual(["maxSteps"]);
   });
 
   it("gives the errors that the check found before the limit", () => {
@@ -112,15 +113,15 @@ describe("the limit of steps", () => {
     }
   });
 
-  it("permits a list of 1,000,000 items by default", () => {
-    expect(checkerOf({ type: "array", items: { type: "integer", minimum: 0 } })(Array.from({ length: 1_000_000 }, (_, index) => index)).tag).toBe("ok");
+  it("permits a list of 1,000,000 items of untrusted input", () => {
+    expect(checkerOf({ type: "array", items: { type: "integer", minimum: 0 } }, UNTRUSTED_OPTIONS)(Array.from({ length: 1_000_000 }, (_, index) => index)).tag).toBe("ok");
   });
 });
 
 describe("the limit of levels", () => {
   it("gives a Result for a deep value, not an exception", () => {
     for (const levels of [2_000, 100_000]) {
-      const errors = errorsOf(LISTS, nested(levels));
+      const errors = errorsOf(LISTS, nested(levels), UNTRUSTED_OPTIONS);
       expect(errors).toEqual([{ path: [], pointer: "", schemaPointer: "", keyword: "maxDepth", expected: "a check of 1000 levels or fewer", found: "array" }]);
     }
   });
@@ -132,17 +133,20 @@ describe("the limit of levels", () => {
     expect(check(nested(12))).toMatchObject({ error: [{ keyword: "maxDepth" }] });
   });
 
-  it("permits 400 lists in a list by default", () => {
-    expect(checkerOf(LISTS)(nested(400)).tag).toBe("ok");
+  it("permits 400 lists in a list of untrusted input", () => {
+    expect(checkerOf(LISTS, UNTRUSTED_OPTIONS)(nested(400)).tag).toBe("ok");
   });
 
   it.each([
     ["const", { const: nested(20_000) }],
     ["enum", { enum: [1, nested(20_000)] }],
   ])("gives a Result for a deep value of %s", (_, schema) => {
-    expect(errorsOf(schema, nested(20_000))).toMatchObject([{ keyword: "maxDepth", expected: "a check of 1000 levels or fewer" }]);
+    expect(errorsOf(schema, nested(20_000), UNTRUSTED_OPTIONS)).toMatchObject([{ keyword: "maxDepth", expected: "a check of 1000 levels or fewer" }]);
     // The text of an error does not read the deep value either.
     expect(errorsOf(schema, 2)).toHaveLength(1);
+    // With no options, the comparison reads each level.
+    expect(errorsOf(schema, nested(20_000))).toEqual([]);
+    expect(errorsOf(schema, nested(20_001))).toHaveLength(1);
   });
 
   it("gives a Result for the items of uniqueItems that hold themselves", () => {
@@ -151,13 +155,14 @@ describe("the limit of levels", () => {
       list.push(list);
       return list;
     };
-    expect(errorsOf({ uniqueItems: true }, [loop(), loop()])).toMatchObject([{ keyword: "maxDepth", expected: "a check of 1000 levels or fewer" }]);
+    expect(errorsOf({ uniqueItems: true }, [loop(), loop()], UNTRUSTED_OPTIONS)).toMatchObject([{ keyword: "maxDepth", expected: "a check of 1000 levels or fewer" }]);
+    expect(errorsOf({ uniqueItems: true }, [loop(), loop()])).toMatchObject([{ keyword: "maxDepth" }]);
   });
 
   it("gives a problem for a deep schema", () => {
     let schema: unknown = true;
     for (let level = 0; level < 20_000; level++) schema = { not: schema };
-    const [problem, ...more] = problemsOf(schema);
+    const [problem, ...more] = problemsOf(schema, UNTRUSTED_OPTIONS);
     expect(problem).toMatchObject({ keyword: "maxDepth", problem: "the schema has more than 1000 levels" });
     expect(more).toEqual([]);
     expect(problemsOf({ not: { not: { not: true } } }, { maxDepth: 3 })).toEqual([]);
@@ -167,15 +172,25 @@ describe("the limit of levels", () => {
   it("gives a Result for a long chain of references", () => {
     const count = 20_000;
     const defs = Object.fromEntries(Array.from({ length: count }, (_, index) => [`a${index}`, index === count - 1 ? true : { $ref: `#/$defs/a${index + 1}` }]));
-    expect(keywords(errorsOf({ $defs: defs, $ref: "#/$defs/a0" }, 1))).toEqual(["maxDepth"]);
+    expect(keywords(errorsOf({ $defs: defs, $ref: "#/$defs/a0" }, 1, UNTRUSTED_OPTIONS))).toEqual(["maxDepth"]);
   });
 
-  it("gives a Result when the stack of the program ends before the limit", () => {
-    const errors = errorsOf(LISTS, nested(200_000), { maxDepth: 1_000_000 });
-    expect(errors).toMatchObject([{ keyword: "maxDepth", expected: "a check with fewer levels, because the stack of the program is full" }]);
+  it.each([
+    ["no option", {}],
+    ["a limit that the stack does not hold", { maxDepth: 1_000_000 }],
+  ])("gives a Result when the stack of the program is full, with %s", (_, options) => {
+    const full = [{ keyword: "maxDepth", expected: "a check with fewer levels, because the stack of the program is full" }];
+    expect(errorsOf(LISTS, nested(200_000), options)).toMatchObject(full);
+    // The read of a schema does not use the stack, so it gives a checker. The check then finds the full stack.
     let schema: unknown = true;
     for (let level = 0; level < 200_000; level++) schema = { not: schema };
-    expect(problemsOf(schema, { maxDepth: 1_000_000 })).toMatchObject([{ keyword: "maxDepth" }]);
+    expect(errorsOf(schema, 1, options)).toMatchObject(full);
+    expect(errorsOf({ $defs: { a: schema } }, 1, options)).toEqual([]);
+  });
+
+  it("gives a problem when a getter of the schema fills the stack", () => {
+    const again = (): unknown => again();
+    expect(problemsOf(Object.defineProperty({}, "type", { enumerable: true, get: again }))).toMatchObject([{ keyword: "maxDepth", pointer: "" }]);
   });
 
   it("does not hide an exception of the value", () => {
@@ -197,17 +212,17 @@ describe("the limit of errors", () => {
     expect(keywords(errorsOf(texts, numbers(4), { maxErrors: 3 }))).toEqual(["type", "type", "type", "maxErrors"]);
   });
 
-  it("has a default of 10,000", () => {
-    expect(DEFAULT_SCHEMA_LIMITS.maxErrors).toBe(10_000);
-    expect(errorsOf(texts, numbers(20_000))).toHaveLength(10_001);
-    expect(errorsOf(doubled(16, { type: "number" }), "x")).toHaveLength(10_001);
+  it("is 10,000 for untrusted input", () => {
+    expect(UNTRUSTED_OPTIONS.maxErrors).toBe(10_000);
+    expect(errorsOf(texts, numbers(20_000), UNTRUSTED_OPTIONS)).toHaveLength(10_001);
+    expect(errorsOf(doubled(16, { type: "number" }), "x", UNTRUSTED_OPTIONS)).toHaveLength(10_001);
   });
 
   it.each(["anyOf", "oneOf"])("gives a Result for the 300,000 errors of a schema of %s", (word) => {
-    const errors = errorsOf({ [word]: [texts, { type: "null" }] }, numbers(300_000), { maxErrors: 1_000_000 });
+    const errors = errorsOf({ [word]: [texts, { type: "null" }] }, numbers(300_000));
     expect(errors).toHaveLength(300_002);
     expect(errors.at(-1)?.keyword).toBe(word);
-    expect(errorsOf({ [word]: [texts, { type: "null" }] }, numbers(300_000))).toHaveLength(10_001);
+    expect(errorsOf({ [word]: [texts, { type: "null" }] }, numbers(300_000), UNTRUSTED_OPTIONS)).toHaveLength(10_001);
   });
 
   it("counts the errors of anyOf only when no schema accepts the value", () => {
@@ -266,6 +281,16 @@ describe("the mode of the errors", () => {
 });
 
 describe("the options", () => {
+  it("have no limit by default, and the value Infinity is no limit", () => {
+    for (const options of [{}, { maxDepth: Infinity, maxSteps: Infinity, maxErrors: Infinity }]) expect(errorsOf({ items: { type: "string" } }, Array.from({ length: 10_001 }, () => 1), options)).toHaveLength(10_001);
+  });
+
+  it("for untrusted input turn on the rule for patterns and each limit", () => {
+    expect(UNTRUSTED_OPTIONS).toEqual({ patterns: "linear", maxDepth: 1000, maxSteps: 10_000_000, maxErrors: 10_000 });
+    expect(Object.isFrozen(UNTRUSTED_OPTIONS)).toBe(true);
+    expect(problemsOf({ pattern: "^(a+)+$" }, UNTRUSTED_OPTIONS)).toMatchObject([{ keyword: "pattern" }]);
+  });
+
   it.each([
     ["maxDepth", 0],
     ["maxSteps", 1.5],
@@ -298,6 +323,22 @@ describe("uniqueItems", () => {
     const items = new Proxy(Array.from({ length: 10_000 }, (_, index) => `t${index}`), { get: (target, key, self) => { reads++; return Reflect.get(target, key, self) as unknown; } });
     expect(checkerOf({ uniqueItems: true }, { maxSteps: 1_000 })(items).tag).toBe("ok");
     expect(reads).toBeLessThanOrEqual(3 * items.length);
+  });
+
+  it("reads a value that holds one record many times a small count of times", () => {
+    // Each level holds the level below two times, so a text of each part doubles at each level.
+    let twice: unknown = [1];
+    for (let level = 0; level < 50; level++) twice = [twice, twice];
+    expect(checkerOf({ uniqueItems: true }, { maxSteps: 50_000 })([twice, [twice]]).tag).toBe("ok");
+  });
+
+  it("finds two equal items, and two different ones, below the parts that the text of an item holds", () => {
+    const deep = (last: unknown): unknown => { let value = last; for (let level = 0; level < 200; level++) value = { a: value }; return value; };
+    const wide = (last: unknown): unknown => [...Array.from({ length: 20_000 }, () => 1), last];
+    for (const make of [deep, wide]) {
+      expect(checkerOf({ uniqueItems: true })([make(1), make(2)]).tag).toBe("ok");
+      expect(checkerOf({ uniqueItems: true })([make(1), make(2), make(1)]).tag).toBe("err");
+    }
   });
 
   it("compares no two of 2,000 lists that have the same characters in a different division", () => {

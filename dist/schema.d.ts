@@ -46,7 +46,10 @@ export type SchemaRefusal = {
     readonly tag: "value";
     readonly errors: readonly SchemaError[];
 };
-/** The limits of a check. Each limit is a count, so one input always gives the same result. */
+/**
+ * The limits of a check. Each limit is a count of 1 or more, so one input always gives the same result. A check with no
+ * limit in its options has no limit. The limit `Infinity` is no limit too.
+ */
 export interface SchemaLimits {
     /**
      * The most levels of schemas in schemas, in the schema and in a check. In a check, each step into a field or an item is
@@ -63,16 +66,21 @@ export interface SchemaLimits {
     readonly maxErrors: number;
 }
 /**
- * The limits of a check with no options.
+ * The options for a schema or a value that a different person wrote. With them, each check ends in a short time.
  *
+ * - `patterns` is `linear`, so no regular expression needs a very long time.
  * - `maxDepth` is 1000. The stack of Node.js holds more levels, and 64 nested lists through a `$ref` need 127 levels.
  * - `maxSteps` is 10,000,000. A value of some million fields is below it, and a schema that doubles its work is not.
  * - `maxErrors` is 10,000. A person reads fewer errors, and the errors of a full list stay below some megabytes.
+ *
+ * To change one of them, spread this record: `{ ...UNTRUSTED_OPTIONS, maxSteps: 100_000 }`.
  */
-export declare const DEFAULT_SCHEMA_LIMITS: SchemaLimits;
+export declare const UNTRUSTED_OPTIONS: SchemaLimits & {
+    readonly patterns: "linear";
+};
 /**
- * The options of `schemaChecker` and `checkSchema`. For a schema that a different person wrote, set `patterns` to
- * `linear`. Then set the limits to the size of the values that you expect.
+ * The options of `schemaChecker` and `checkSchema`. With no options, a check has no limits, and each regular expression
+ * runs. For a schema or a value that a different person wrote, use `UNTRUSTED_OPTIONS`.
  */
 export interface SchemaOptions extends Partial<SchemaLimits> {
     /**
@@ -126,11 +134,10 @@ export declare function pointerText(path: Path): string;
  * - A `$ref` has its target in the schema or in the option `schemas`. The checker does not fetch a document.
  * - `format` and the content keywords are annotations: they refuse no value.
  *
- * A check has the limits of `DEFAULT_SCHEMA_LIMITS`, or the limits of the options. A check that comes to a limit stops,
- * and refuses the value. Its last error has the name of the limit as its keyword, and the root as its path.
- *
- * A pattern of a schema is a regular expression, and it can need a very long time. No limit stops it. For a schema that a
- * different person wrote, set the option `patterns` to `linear`.
+ * With no options, a check has no limits. A schema can double its work at each reference, and a pattern can need a very
+ * long time. For a schema or a value that a different person wrote, use `UNTRUSTED_OPTIONS`. A check that comes to a limit
+ * stops, and refuses the value. Its last error has the name of the limit as its keyword, and the root as its path. A value
+ * with too many levels for the stack of the program gives the error of `maxDepth`, also with no options.
  *
  * @param schema - The schema: a record of keywords or a boolean. A `$schema` names draft 2020-12, or is absent.
  * @param options - More schema documents for the references, the rule for patterns, the limits and the mode of the errors.
@@ -147,7 +154,7 @@ export declare function schemaDecoder<T>(checker: SchemaChecker<T>): Decoder<T>;
  * so a remote caller can use it. It reads the schema at each call: for many values, make one checker with
  * `schemaChecker`.
  *
- * A schema from a remote caller needs the option `patterns: "linear"`, and limits that agree with the size of its values.
+ * For a schema or a value from a remote caller, use `UNTRUSTED_OPTIONS`.
  *
  * @param schema - The schema: a record of keywords or a boolean, as for `schemaChecker`.
  * @param value - The value to check. The result holds the same value, with no copy.

@@ -151,7 +151,7 @@ The entry `@mark1russell7/optional/schema` checks a value against a JSON Schema 
 - The checker reads the schema one time, before the first value. A bad schema gives a list of problems, and no checker.
 - The checker reads the schema as data. It makes no code from a text, so it operates under a content security policy with no `unsafe-eval`.
 - The checker does not fetch a schema. The option `schemas` gives the documents that a `$ref` refers to.
-- Each check has limits, so it always ends with a `Result`. The part [Limits](#limits) gives them.
+- For a schema or a value that a different person wrote, use the options `UNTRUSTED_OPTIONS`. They give each check limits, so it always ends in a short time with a `Result` ([Limits](#limits)).
 - The time of `uniqueItems` grows with the size of the list, not with its square.
 - `multipleOf` is exact for decimal numbers, so `0.3` is a multiple of `0.1`. A length counts code points, not UTF-16 units.
 
@@ -162,7 +162,8 @@ The entry `@mark1russell7/optional/schema` checks a value against a JSON Schema 
 | `schemaChecker(schema, options?)` | A `Result`: a checker, or the problems of the schema. Each problem has its document, JSON Pointer, keyword and words. |
 | `SchemaChecker<T>` | A checker: the value, or a list of `SchemaError`. `T` is a statement of the caller, not a proof. |
 | `SchemaOptions` | The options: `schemas`, `patterns`, `errors` and the three limits |
-| `SchemaLimits`, `DEFAULT_SCHEMA_LIMITS` | The limits `maxDepth`, `maxSteps` and `maxErrors`, and their default values |
+| `UNTRUSTED_OPTIONS` | The options for each schema and value that a different person wrote: the rule `linear` for patterns, and the three limits |
+| `SchemaLimits` | The limits `maxDepth`, `maxSteps` and `maxErrors` |
 | `SchemaError` | A `DecodeError` of the entry `/read`, with three more fields: `pointer`, `keyword` and `schemaPointer` |
 | `schemaDecoder(checker)` | A decoder of the entry `/read`, with the first error of the checker. It stops at that error. |
 | `pointerText(path)` | The JSON Pointer of a path, for example `/lines/0/sku` |
@@ -185,28 +186,28 @@ if (checker.tag === "ok") checker.value({ lines: [1, 0, "2"] });
 
 ### Limits
 
-A check that gets to a limit stops, and gives a `Result` with one more error. The error has the root as its path, and its `keyword` is the name of the limit. The errors before it are correct, but the list is not complete.
-
-| Option | Default | What it limits |
-|---|---|---|
-| `maxDepth` | 1000 | The levels of a schema, and of a check. Each step into a field and each step through a `$ref` is one level. |
-| `maxSteps` | 10,000,000 | The work of one check. One schema on one place of the value is one step. |
-| `maxErrors` | 10,000 | The errors of one check, and the problems of one schema |
-
-Two more options change the check:
-
-| Option | Default | What it does |
-|---|---|---|
-| `errors` | `all` | With `first`, the check stops at the first bad field and gives one error. |
-| `patterns` | `any` | With `linear`, the checker refuses a regular expression whose time can grow faster than the text. The refusal is a problem of the schema, with the reason. |
-
-The rule `linear` reads only the syntax of a pattern. It also refuses some patterns that are fast, for example a pattern with a look behind or a back reference. An unlimited repeat needs a `^` before it, or its place is the end of the pattern.
-
-Use the options for a schema that a different person wrote:
+With no options, a check has no limits. That is correct for a schema and a value that you trust. For each schema or value that a different person wrote, use the options `UNTRUSTED_OPTIONS`:
 
 ```ts
-const checker = schemaChecker(schema, { patterns: "linear", errors: "first", maxSteps: 100_000 });
+import { checkSchema, schemaChecker, UNTRUSTED_OPTIONS } from "@mark1russell7/optional/schema";
+
+checkSchema(schema, value, UNTRUSTED_OPTIONS);
+const checker = schemaChecker(schema, { ...UNTRUSTED_OPTIONS, errors: "first", maxSteps: 100_000 });
 ```
+
+| Option | Default | `UNTRUSTED_OPTIONS` | What it does |
+|---|---|---|---|
+| `maxDepth` | no limit | 1000 | Limits the levels of a schema, and of a check. Each step into a field and each step through a `$ref` is one level. |
+| `maxSteps` | no limit | 10,000,000 | Limits the work of one check. One schema on one place of the value is one step. |
+| `maxErrors` | no limit | 10,000 | Limits the errors of one check, and the problems of one schema. |
+| `patterns` | `any` | `linear` | With `linear`, the checker refuses a regular expression whose time can grow faster than the text. The refusal is a problem of the schema, with the reason. |
+| `errors` | `all` | not set | With `first`, the check stops at the first bad field and gives one error. |
+
+A check that gets to a limit stops, and gives a `Result` with one more error. The error has the root as its path, and its `keyword` is the name of the limit. The errors before it are correct, but the list is not complete.
+
+A value can have more levels than the stack of the program holds. It gives the error of `maxDepth`, also with no options. The checker does not throw a `RangeError` for it.
+
+The rule `linear` reads only the syntax of a pattern. It also refuses some patterns that are fast, for example a pattern with a look behind or a back reference. An unlimited repeat needs a `^` before it, or its place is the end of the pattern.
 
 ### Keywords
 
