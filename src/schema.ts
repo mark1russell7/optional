@@ -121,7 +121,10 @@ export interface SchemaOptions extends Partial<SchemaLimits> {
  */
 export type SchemaChecker<T = unknown> = (value: unknown) => Result<T, readonly SchemaError[]>;
 
-/** The keywords of draft 2020-12 that the checker applies. */
+/**
+ * The keywords of draft 2020-12 that the checker applies. The checker also reads the schemas of `definitions`, the name
+ * of `$defs` in older drafts. That word is not a keyword of draft 2020-12, so it is not in the list.
+ */
 export const SUPPORTED_KEYWORDS: readonly string[] = [
   "$schema",
   "$id",
@@ -720,8 +723,7 @@ function findLoops(registry: Registry): void {
     open.add(plan);
     walk.push({ plan, next: samePlace(plan) });
   };
-  const starts = [...registry.plans.values()];
-  for (let start = starts.pop(); start !== undefined; start = start.other ?? starts.pop()) {
+  const search = (start: Plan): void => {
     if (!closed.has(start)) enter(start);
     for (let top = walk.at(-1); top !== undefined; top = walk.at(-1)) {
       const { done, value: next } = top.next.next();
@@ -734,7 +736,8 @@ function findLoops(registry: Registry): void {
         else registry.problems.push({ document: next.document, pointer: next.pointer, keyword: "$ref", problem: "the schema refers to itself with no step into the value, so a check never ends" });
       }
     }
-  }
+  };
+  for (const first of registry.plans.values()) for (let plan: Plan | undefined = first; plan !== undefined; plan = plan.other) search(plan);
 }
 
 // The path of a field in the value, as a list from the field up to the root. A check makes the array only for an error.

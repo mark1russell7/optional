@@ -117,7 +117,10 @@ export interface SchemaOptions extends Partial<SchemaLimits> {
  * the caller: the checker does not prove that the schema describes `T`.
  */
 export type SchemaChecker<T = unknown> = (value: unknown) => Result<T, readonly SchemaError[]>;
-/** The keywords of draft 2020-12 that the checker applies. */
+/**
+ * The keywords of draft 2020-12 that the checker applies. The checker also reads the schemas of `definitions`, the name
+ * of `$defs` in older drafts. That word is not a keyword of draft 2020-12, so it is not in the list.
+ */
 export declare const SUPPORTED_KEYWORDS: readonly string[];
 /**
  * The keywords of draft 2020-12 that the checker reads as annotations. They refuse no value. Draft 2020-12 gives

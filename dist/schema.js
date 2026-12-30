@@ -20,7 +20,10 @@ import { fieldOf, isPlainObject, isRecord, kindOf } from "./read.js";
  * To change one of them, spread this record: `{ ...UNTRUSTED_OPTIONS, maxSteps: 100_000 }`.
  */
 export const UNTRUSTED_OPTIONS = /* @__PURE__ */ Object.freeze({ values: "json", patterns: "linear", maxDepth: 1000, maxSteps: 10_000_000, maxErrors: 10_000 });
-/** The keywords of draft 2020-12 that the checker applies. */
+/**
+ * The keywords of draft 2020-12 that the checker applies. The checker also reads the schemas of `definitions`, the name
+ * of `$defs` in older drafts. That word is not a keyword of draft 2020-12, so it is not in the list.
+ */
 export const SUPPORTED_KEYWORDS = [
     "$schema",
     "$id",
@@ -557,8 +560,7 @@ function findLoops(registry) {
         open.add(plan);
         walk.push({ plan, next: samePlace(plan) });
     };
-    const starts = [...registry.plans.values()];
-    for (let start = starts.pop(); start !== undefined; start = start.other ?? starts.pop()) {
+    const search = (start) => {
         if (!closed.has(start))
             enter(start);
         for (let top = walk.at(-1); top !== undefined; top = walk.at(-1)) {
@@ -575,7 +577,10 @@ function findLoops(registry) {
                     registry.problems.push({ document: next.document, pointer: next.pointer, keyword: "$ref", problem: "the schema refers to itself with no step into the value, so a check never ends" });
             }
         }
-    }
+    };
+    for (const first of registry.plans.values())
+        for (let plan = first; plan !== undefined; plan = plan.other)
+            search(plan);
 }
 const stepOf = (up, word, key) => ({ up, word, key });
 const blankSeen = () => ({ all: false, count: 0, keys: undefined, tried: undefined });

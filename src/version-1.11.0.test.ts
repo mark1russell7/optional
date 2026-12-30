@@ -97,6 +97,22 @@ describe("the results of version 1.11.0", () => {
     expect(Math.min(seen.problems, seen.ok, seen.err)).toBeGreaterThan(1_000);
   });
 
+  it("hold for random references that make loops, with the place of each loop", () => {
+    const target = fc.constantFrom("#", "#/$defs/a", "#/$defs/b", "#/$defs/c");
+    const refers = target.map(($ref) => ({ $ref }));
+    const one = fc.oneof(refers, fc.record({ allOf: fc.array(refers, { minLength: 1, maxLength: 2 }), not: refers }, { requiredKeys: ["allOf"] }), refers.map((a) => ({ properties: { a }, items: a })), fc.constant({ type: "object" }));
+    const seen = { loops: 0, none: 0 };
+    fc.assert(
+      fc.property(fc.record({ $defs: fc.record({ a: one, b: one, c: one }), properties: fc.record({ a: refers }) }), (schema) => {
+        const results = resultsOf(schemaChecker, schema, [{ a: 1 }]);
+        expect(results).toEqual(resultsOf(last, schema, [{ a: 1 }]));
+        seen[Array.isArray(results) ? "none" : "loops"]++;
+      }),
+      { numRuns: 1_000, seed: seedOf("optional/version-1.11.0/loops") | 0 },
+    );
+    expect(Math.min(seen.loops, seen.none)).toBeGreaterThan(100);
+  });
+
   it.each([
     ["20,000 errors", { items: { type: "string" } }, Array.from({ length: 20_000 }, () => 1)],
     ["20,000 errors of a schema of anyOf", { anyOf: [{ items: { type: "string" } }, { type: "null" }] }, Array.from({ length: 20_000 }, () => 1)],
