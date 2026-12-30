@@ -608,8 +608,11 @@ function addSeen(target, source) {
 // The end of a check at a limit. The checker throws it out of all its levels, and gives an error in its place.
 class Stop {
     limit;
-    constructor(limit) {
+    // The number of the limit, when it is not the number of the options.
+    most;
+    constructor(limit, most) {
         this.limit = limit;
+        this.most = most;
     }
 }
 function spend(run, steps) {
@@ -658,7 +661,7 @@ function sameValue(run, a, b) {
     let pair = comparedOf(run, a, b);
     while (pair !== undefined) {
         if (open.length >= most)
-            throw new Stop("maxDepth");
+            throw new Stop("maxDepth", most === MOST_COMPARED_LEVELS ? most : undefined);
         if (pair.next === pair.count) {
             pair = open.pop();
             if (pair === undefined)
@@ -1351,7 +1354,7 @@ function checkerOf(root, dynamics, limits, first, json) {
         catch (reason) {
             errors.length = Math.min(errors.length, limits.maxErrors);
             if (reason instanceof Stop)
-                errors.push(limitError(reason.limit, value, `a check of ${limits[reason.limit]} ${LIMIT_WORDS[reason.limit]} or fewer`));
+                errors.push(limitError(reason.limit, value, `a check of ${reason.most ?? limits[reason.limit]} ${LIMIT_WORDS[reason.limit]} or fewer`));
             else if (isStackEnd(reason))
                 errors.push(limitError("maxDepth", value, "a check with fewer levels, because the stack of the program is full"));
             else

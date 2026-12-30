@@ -11,7 +11,7 @@ The entry `/schema` has options for a schema or a value that a different person 
 - One schema record in two places below two `$id` now resolves its references in each place. Before, each place used the targets of the first one.
 - The option `errors: "first"` stops a check at the first bad field. `schemaDecoder` always stops there.
 - A value with too many levels for the stack of the program gives a `Result` with the error `maxDepth`, not a `RangeError`. A check uses less of the stack at each level. A deep schema and a deep constant do not use the stack.
-- The time of `uniqueItems` grows with the size of the list, not with its square.
+- The time of `uniqueItems` grows with the size of the list, not with its square. The exception is a list of records that are equal in their first 64 levels or first 10,000 parts.
 - `anyOf` and `oneOf` give a `Result` for a value with some hundred thousand errors, not a `RangeError`.
 
 The entry `/read` has more decoders. Each present decoder stays as it is.

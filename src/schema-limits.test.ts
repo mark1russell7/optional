@@ -66,6 +66,14 @@ describe("the rule for patterns", () => {
   });
 });
 
+it("names the limit of a comparison of two values that hold themselves, also with no options", () => {
+  const [constant, value]: [unknown[], unknown[]] = [[], []];
+  constant.push(constant);
+  value.push(value);
+  expect(errorsOf({ const: constant }, value)).toMatchObject([{ keyword: "maxDepth", expected: "a check of 100000 levels or fewer" }]);
+  expect(errorsOf({ const: constant }, value, { maxDepth: 50 })).toMatchObject([{ keyword: "maxDepth", expected: "a check of 50 levels or fewer" }]);
+});
+
 describe("the limit of steps", () => {
   it("stops a schema that doubles its work at each reference", () => {
     const errors = errorsOf(doubled(18, true), "x", { maxSteps: 10_000 });

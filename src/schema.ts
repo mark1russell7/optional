@@ -810,8 +810,11 @@ interface Run {
 // The end of a check at a limit. The checker throws it out of all its levels, and gives an error in its place.
 class Stop {
   readonly limit: keyof SchemaLimits;
-  constructor(limit: keyof SchemaLimits) {
+  // The number of the limit, when it is not the number of the options.
+  readonly most: number | undefined;
+  constructor(limit: keyof SchemaLimits, most?: number) {
     this.limit = limit;
+    this.most = most;
   }
 }
 
@@ -872,7 +875,7 @@ function sameValue(run: Run, a: unknown, b: unknown): boolean {
   const open: Compared[] = [];
   let pair = comparedOf(run, a, b);
   while (pair !== undefined) {
-    if (open.length >= most) throw new Stop("maxDepth");
+    if (open.length >= most) throw new Stop("maxDepth", most === MOST_COMPARED_LEVELS ? most : undefined);
     if (pair.next === pair.count) {
       pair = open.pop();
       if (pair === undefined) return true;
@@ -1494,7 +1497,7 @@ function checkerOf<T>(root: Node, dynamics: ReadonlyMap<string, Plan>, limits: S
       if (errors.length > limits.maxErrors) throw new Stop("maxErrors");
     } catch (reason) {
       errors.length = Math.min(errors.length, limits.maxErrors);
-      if (reason instanceof Stop) errors.push(limitError(reason.limit, value, `a check of ${limits[reason.limit]} ${LIMIT_WORDS[reason.limit]} or fewer`));
+      if (reason instanceof Stop) errors.push(limitError(reason.limit, value, `a check of ${reason.most ?? limits[reason.limit]} ${LIMIT_WORDS[reason.limit]} or fewer`));
       else if (isStackEnd(reason)) errors.push(limitError("maxDepth", value, "a check with fewer levels, because the stack of the program is full"));
       else throw reason;
     }

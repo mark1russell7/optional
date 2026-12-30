@@ -158,7 +158,7 @@ The entry `@mark1russell7/optional/schema` checks a value against a JSON Schema 
 - The checker reads the schema as data. It makes no code from a text, so it operates under a content security policy with no `unsafe-eval`.
 - The checker does not fetch a schema. The option `schemas` gives the documents that a `$ref` refers to.
 - For a schema or a value that a different person wrote, use the options `UNTRUSTED_OPTIONS`. They give each check limits, so it always ends in a short time with a `Result` ([Limits](#limits)).
-- The time of `uniqueItems` grows with the size of the list, not with its square.
+- The time of `uniqueItems` grows with the size of the list, not with its square. The exception is a list of records that are equal in their first 64 levels or first 10,000 parts.
 - `multipleOf` is exact for decimal numbers, so `0.3` is a multiple of `0.1`. A length counts code points, not UTF-16 units.
 
 | Export | What it does |
@@ -211,6 +211,8 @@ const checker = schemaChecker(schema, { ...UNTRUSTED_OPTIONS, errors: "first", m
 | `errors` | `all` | not set | With `first`, the check stops at the first bad field and gives one error. |
 
 A check that gets to a limit stops, and gives a `Result` with one more error. The error has the root as its path, and its `keyword` is the name of the limit. The errors before it are correct, but the list is not complete.
+
+The time to read a schema grows with the size of its text. The rule `linear` needs some seconds for a megabyte of patterns. Thus, limit the size of a text from outside before you parse it.
 
 A value can have more levels than the stack of the program holds. It gives the error of `maxDepth`, also with no options. The checker does not throw a `RangeError` for it.
 
