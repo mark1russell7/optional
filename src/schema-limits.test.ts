@@ -286,7 +286,7 @@ describe("the options", () => {
   });
 
   it("for untrusted input turn on the rule for patterns and each limit", () => {
-    expect(UNTRUSTED_OPTIONS).toEqual({ patterns: "linear", maxDepth: 1000, maxSteps: 10_000_000, maxErrors: 10_000 });
+    expect(UNTRUSTED_OPTIONS).toEqual({ values: "json", patterns: "linear", maxDepth: 1000, maxSteps: 10_000_000, maxErrors: 10_000 });
     expect(Object.isFrozen(UNTRUSTED_OPTIONS)).toBe(true);
     expect(problemsOf({ pattern: "^(a+)+$" }, UNTRUSTED_OPTIONS)).toMatchObject([{ keyword: "pattern" }]);
   });
@@ -298,6 +298,7 @@ describe("the options", () => {
     ["maxErrors", "4"],
     ["patterns", "fast"],
     ["errors", "one"],
+    ["values", "dates"],
   ])("gives a problem for the option %s with the value %s", (name, value) => {
     const options = { [name]: value } as SchemaOptions;
     expect(problemsOf({}, options)).toMatchObject([{ document: "", pointer: "", keyword: name }]);

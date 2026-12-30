@@ -18,7 +18,8 @@ export interface SchemaError extends DecodeError {
     readonly pointer: string;
     /**
      * The keyword that refuses the field, for example `type` or `required`. A schema `false` at the root gives `false`. A
-     * check that stops at a limit gives the name of the limit: `maxDepth`, `maxSteps` or `maxErrors`.
+     * check that stops at a limit gives the name of the limit: `maxDepth`, `maxSteps` or `maxErrors`. A value that JSON does
+     * not have gives `values`, the name of the option that refuses it.
      */
     readonly keyword: string;
     /** The JSON Pointer of the keyword in the schema. It goes through each `$ref` on the way, for example `/properties/a/$ref/type`. */
@@ -68,6 +69,7 @@ export interface SchemaLimits {
 /**
  * The options for a schema or a value that a different person wrote. With them, each check ends in a short time.
  *
+ * - `values` is `json`, so a check accepts only a value that JSON has.
  * - `patterns` is `linear`, so no regular expression needs a very long time.
  * - `maxDepth` is 1000. The stack of Node.js holds more levels, and 64 nested lists through a `$ref` need 127 levels.
  * - `maxSteps` is 10,000,000. A value of some million fields is below it, and a schema that doubles its work is not.
@@ -76,6 +78,7 @@ export interface SchemaLimits {
  * To change one of them, spread this record: `{ ...UNTRUSTED_OPTIONS, maxSteps: 100_000 }`.
  */
 export declare const UNTRUSTED_OPTIONS: SchemaLimits & {
+    readonly values: "json";
     readonly patterns: "linear";
 };
 /**
@@ -96,6 +99,16 @@ export interface SchemaOptions extends Partial<SchemaLimits> {
      *   syntax when it reads the schema. A pattern that it refuses is a problem of the schema, with the reason.
      */
     readonly patterns?: "any" | "linear";
+    /**
+     * The rule for a value that JSON does not have, for example a `Date`, `NaN` or a field with the value `undefined`.
+     *
+     * - `any`, the default, applies the schema to each value as it is. Each object that is not a list is an `object`, also a
+     *   `Date` and a `Map`. The keywords of a number accept `NaN`. `required` accepts a field with the value `undefined`.
+     * - `json` refuses the value first. A number that is not finite gives one error with the keyword `values`. An
+     *   object that is not a list or a plain object (`isPlainObject`) gives one too. The checker applies the schema only to
+     *   a value with no such error. A value of `JSON.parse` has none.
+     */
+    readonly values?: "any" | "json";
     /** The errors of a bad value: `all`, the default, or `first`. With `first`, the check stops at the first bad field. */
     readonly errors?: "all" | "first";
 }
@@ -123,8 +136,10 @@ export declare function pointerText(path: Path): string;
  * no checker. Do not change the schema after the call.
  *
  * The checker reads only the own fields of a record, so a key, for example `__proto__` or `constructor`, is a usual key. A
- * missing field has the error of `required` at its own path, and its found kind is `undefined`. A value that JSON does
- * not have, for example `undefined` or `NaN`, has no type: each `type` refuses it.
+ * missing field has the error of `required` at its own path, and its found kind is `undefined`.
+ *
+ * The schema describes a value of JSON. For a value that a program made, set the option `values` to `json`. The check then
+ * refuses a `Date`, `NaN` and each other value that JSON does not have. With no option, `type: "object"` accepts a `Date`.
  *
  * The checker does these operations in a different way from a usual library:
  *

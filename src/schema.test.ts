@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { decodeFields, decodeText } from "./read.ts";
+import { decodeFields, decodeText, kindOf } from "./read.ts";
 import {
   ANNOTATION_KEYWORDS,
   checkSchema,
@@ -9,8 +9,10 @@ import {
   schemaDecoder,
   SUPPORTED_KEYWORDS,
   UNSUPPORTED_KEYWORDS,
+  UNTRUSTED_OPTIONS,
   type SchemaChecker,
   type SchemaError,
+  type SchemaOptions,
   type SchemaProblem,
 } from "./schema.ts";
 
@@ -20,8 +22,10 @@ function checkerOf<T = unknown>(schema: unknown, schemas?: Readonly<Record<strin
   return result.value;
 }
 
-function errorsOf(schema: unknown, value: unknown): readonly SchemaError[] {
-  const result = checkerOf(schema)(value);
+function errorsOf(schema: unknown, value: unknown, options: SchemaOptions = {}): readonly SchemaError[] {
+  const checker = schemaChecker(schema, options);
+  if (checker.tag === "err") throw new Error(`the schema has problems: ${JSON.stringify(checker.error)}`);
+  const result = checker.value(value);
   return result.tag === "err" ? result.error : [];
 }
 
@@ -110,7 +114,7 @@ describe("schemaChecker", () => {
     expect(errorsOf({ required: ["constructor"] }, {}).map((e) => e.pointer)).toEqual(["/constructor"]);
   });
 
-  it("refuses a value that JSON does not have with each type", () => {
+  it("refuses NaN and undefined with each type", () => {
     expect(errorsOf({ type: ["number", "null"] }, Number.NaN)).toMatchObject([{ keyword: "type", found: "number" }]);
     expect(errorsOf({ type: "object" }, undefined)).toMatchObject([{ found: "undefined" }]);
   });
@@ -156,6 +160,111 @@ describe("schemaChecker", () => {
     value.push(value);
     const result = checkerOf({ items: { $ref: "#" } })(value);
     expect(result.tag).toBe("err");
+  });
+});
+
+describe("one schema record in two places", () => {
+  // The record `ref` is one object. Its reference has a different target below each $id.
+  const ref = { $ref: "#/$defs/x" };
+  const shared = {
+    properties: {
+      a: { $id: "http://h/a", $defs: { x: { type: "string" } }, properties: { v: ref } },
+      b: { $id: "http://h/b", $defs: { x: { type: "number" } }, properties: { v: ref } },
+    },
+  };
+
+  it("resolves its references below the $id of each place", () => {
+    const check = checkerOf(shared);
+    expect(check({ a: { v: "text" }, b: { v: 1 } }).tag).toBe("ok");
+    expect(errorsOf(shared, { a: { v: 1 }, b: { v: "text" } })).toMatchObject([{ pointer: "/a/v", expected: "string" }, { pointer: "/b/v", expected: "number" }]);
+  });
+
+  it("gives the result of the same schema as a JSON text", () => {
+    const copy = JSON.parse(JSON.stringify(shared)) as unknown;
+    for (const value of [{ a: { v: "text" } }, { a: { v: 1 } }, { b: { v: "text" } }, { b: { v: 1 } }]) expect(checkerOf(shared)(value)).toEqual(checkerOf(copy)(value));
+  });
+
+  it("has its own problem in each place", () => {
+    const one = { properties: { a: { $id: "http://h/a", $defs: { x: true }, not: ref }, b: { $id: "http://h/b", not: ref } } };
+    expect(problemsOf(one)).toMatchObject([{ pointer: "/properties/b/not/$ref", problem: "no schema is at #/$defs/x" }]);
+  });
+
+  it("is a target of a reference in each resource", () => {
+    // The reference goes through the shared record, and then the shared record refers to the resource that it is in.
+    const holder = { $defs: { inner: ref } };
+    const schema = {
+      properties: {
+        a: { $id: "http://h/a", $defs: { x: { type: "string" }, holder }, $ref: "#/$defs/holder/$defs/inner" },
+        b: { $id: "http://h/b", $defs: { x: { type: "number" }, holder }, $ref: "#/$defs/holder/$defs/inner" },
+      },
+    };
+    expect(errorsOf(schema, { a: "text", b: 1 })).toEqual([]);
+    expect(errorsOf(schema, { a: 1, b: "text" }).map((e) => e.pointer)).toEqual(["/a", "/b"]);
+  });
+
+  it("can be an anchor in each resource", () => {
+    const named = { $anchor: "x", type: "string" };
+    const schema = { properties: { a: { $id: "http://h/a", $defs: { named }, $ref: "#x" }, b: { $id: "http://h/b", $defs: { named }, $ref: "#x" } } };
+    expect(errorsOf(schema, { a: 1, b: 1 }).map((e) => e.pointer)).toEqual(["/a", "/b"]);
+  });
+
+  it("can hold itself, also with an $id that is relative to its own address", () => {
+    const own: Record<string, unknown> = { type: "object" };
+    own["properties"] = { next: own };
+    expect(errorsOf(own, { next: { next: 1 } })).toMatchObject([{ pointer: "/next/next", keyword: "type" }]);
+    const relative: Record<string, unknown> = { $id: "a/b", type: "object" };
+    relative["properties"] = { next: relative };
+    expect(errorsOf(relative, { next: { next: 1 } })).toMatchObject([{ pointer: "/next/next", keyword: "type" }]);
+  });
+});
+
+describe("the option values", () => {
+  class Point {
+    readonly x = 1;
+  }
+  const others: readonly (readonly [string, unknown])[] = [
+    ["a Date", new Date(0)], ["a Map", new Map()], ["a RegExp", /a/], ["a class instance", new Point()], ["NaN", Number.NaN], ["Infinity", Infinity], ["-Infinity", -Infinity],
+    ["undefined", undefined], ["a function", () => 1], ["a symbol", Symbol("a")], ["a bigint", 1n],
+  ];
+  // Each of these schemas accepts some of the values with no option.
+  const schemas = [true, {}, { type: "object" }, { const: {} }, { enum: [{}] }, { minimum: 5 }, { multipleOf: 2 }, { not: { type: "string" } }, { anyOf: [{ type: "string" }, true] }];
+
+  it.each(others)("refuses %s with json, at the root and below it", (_, value) => {
+    const expected = typeof value === "number" ? "a finite number" : "a JSON value";
+    for (const schema of schemas) {
+      expect(errorsOf(schema, value, { values: "json" })).toEqual([{ path: [], pointer: "", schemaPointer: "", keyword: "values", expected, found: kindOf(value) }]);
+      expect(errorsOf(schema, { a: ["b", value] }, { values: "json" })).toEqual([{ path: ["a", 1], pointer: "/a/1", schemaPointer: "", keyword: "values", expected, found: kindOf(value) }]);
+    }
+  });
+
+  it("accepts a field with the value undefined and two different dates only as before, with no option", () => {
+    const cases = [[{ required: ["a"] }, { a: undefined }], [{ type: "object" }, new Date(0)], [{ minimum: 5 }, Number.NaN], [{ const: {} }, new Map()]] as const;
+    for (const [schema, value] of cases) {
+      for (const options of [{}, { values: "any" }] as const) expect(errorsOf(schema, value, options)).toEqual([]);
+      expect(errorsOf(schema, value, { values: "json" })).toMatchObject([{ keyword: "values" }]);
+      expect(errorsOf(schema, value, UNTRUSTED_OPTIONS)).toMatchObject([{ keyword: "values" }]);
+    }
+    expect(errorsOf({ uniqueItems: true }, [new Date(0), new Date(1)], { values: "json" }).map((e) => e.pointer)).toEqual(["/0", "/1"]);
+  });
+
+  it("gives the result of the schema for each value of JSON", () => {
+    const value = JSON.parse('{"a": [1, -0, 1.5, "\\ud800", null, true, {"__proto__": 1}]}') as unknown;
+    expect(errorsOf(true, value, { values: "json" })).toEqual([]);
+    expect(errorsOf(true, Object.create(null), { values: "json" })).toEqual([]);
+    expect(errorsOf({ type: "string" }, value, { values: "json" })).toMatchObject([{ keyword: "type" }]);
+  });
+
+  it("gives an error for each value that JSON does not have, and the limits apply", () => {
+    const value = [Number.NaN, 1, { a: undefined, b: "c" }, new Date(0)];
+    expect(errorsOf({ items: false }, value, { values: "json" }).map((e) => e.pointer)).toEqual(["/0", "/2/a", "/3"]);
+    expect(errorsOf(true, value, { values: "json", errors: "first" }).map((e) => e.pointer)).toEqual(["/0"]);
+    expect(errorsOf(true, value, { values: "json", maxErrors: 2 }).map((e) => e.keyword)).toEqual(["values", "values", "maxErrors"]);
+    expect(errorsOf(true, Array.from({ length: 2_000 }, () => 1), { values: "json", maxSteps: 100 }).map((e) => e.keyword)).toEqual(["maxSteps"]);
+    expect(errorsOf(true, [[[1]]], { values: "json", maxDepth: 3 })).toEqual([]);
+    expect(errorsOf(true, [[[1]]], { values: "json", maxDepth: 2 }).map((e) => e.keyword)).toEqual(["maxDepth"]);
+    const loop: unknown[] = [];
+    loop.push(loop);
+    expect(errorsOf(true, loop, { values: "json" }).map((e) => e.keyword)).toEqual(["maxDepth"]);
   });
 });
 

@@ -161,8 +161,8 @@ The entry `@mark1russell7/optional/schema` checks a value against a JSON Schema 
 | `SchemaRefusal` | The reason of the refusal: `{ tag: "schema", problems }` for a bad schema, `{ tag: "value", errors }` for a bad value |
 | `schemaChecker(schema, options?)` | A `Result`: a checker, or the problems of the schema. Each problem has its document, JSON Pointer, keyword and words. |
 | `SchemaChecker<T>` | A checker: the value, or a list of `SchemaError`. `T` is a statement of the caller, not a proof. |
-| `SchemaOptions` | The options: `schemas`, `patterns`, `errors` and the three limits |
-| `UNTRUSTED_OPTIONS` | The options for each schema and value that a different person wrote: the rule `linear` for patterns, and the three limits |
+| `SchemaOptions` | The options: `schemas`, `patterns`, `values`, `errors` and the three limits |
+| `UNTRUSTED_OPTIONS` | The options for each schema and value that a different person wrote: the rule `linear` for patterns, the rule `json` for values, and the three limits |
 | `SchemaLimits` | The limits `maxDepth`, `maxSteps` and `maxErrors` |
 | `SchemaError` | A `DecodeError` of the entry `/read`, with three more fields: `pointer`, `keyword` and `schemaPointer` |
 | `schemaDecoder(checker)` | A decoder of the entry `/read`, with the first error of the checker. It stops at that error. |
@@ -201,11 +201,14 @@ const checker = schemaChecker(schema, { ...UNTRUSTED_OPTIONS, errors: "first", m
 | `maxSteps` | no limit | 10,000,000 | Limits the work of one check. One schema on one place of the value is one step. |
 | `maxErrors` | no limit | 10,000 | Limits the errors of one check, and the problems of one schema. |
 | `patterns` | `any` | `linear` | With `linear`, the checker refuses a regular expression whose time can grow faster than the text. The refusal is a problem of the schema, with the reason. |
+| `values` | `any` | `json` | With `json`, the check refuses each value that JSON does not have, for example a `Date`, `NaN` or a field with the value `undefined`. |
 | `errors` | `all` | not set | With `first`, the check stops at the first bad field and gives one error. |
 
 A check that gets to a limit stops, and gives a `Result` with one more error. The error has the root as its path, and its `keyword` is the name of the limit. The errors before it are correct, but the list is not complete.
 
 A value can have more levels than the stack of the program holds. It gives the error of `maxDepth`, also with no options. The checker does not throw a `RangeError` for it.
+
+The rule `any` for values applies the schema to each value as it is. Then `type: "object"` accepts a `Date`, and `minimum` accepts `NaN`. Use `json` for a value that a program made, before `JSON.stringify` writes it.
 
 The rule `linear` reads only the syntax of a pattern. It also refuses some patterns that are fast, for example a pattern with a look behind or a back reference. An unlimited repeat needs a `^` before it, or its place is the end of the pattern.
 

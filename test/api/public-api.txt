@@ -538,6 +538,7 @@ export interface SchemaLimits {
 export interface SchemaOptions extends Partial<SchemaLimits> {
     readonly schemas?: Readonly<Record<string, unknown>>;
     readonly patterns?: "any" | "linear";
+    readonly values?: "any" | "json";
     readonly errors?: "all" | "first";
 }
 
@@ -563,6 +564,7 @@ export declare const UNSUPPORTED_KEYWORDS: Readonly<Record<string, string>>;
 
 ### ./schema#UNTRUSTED_OPTIONS
 export declare const UNTRUSTED_OPTIONS: SchemaLimits & {
+    readonly values: "json";
     readonly patterns: "linear";
 };
 

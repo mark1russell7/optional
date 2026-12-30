@@ -7,10 +7,11 @@
  */
 import { err, ok } from "./index.js";
 import { patternBound } from "./pattern.js";
-import { isRecord, kindOf } from "./read.js";
+import { fieldOf, isPlainObject, isRecord, kindOf } from "./read.js";
 /**
  * The options for a schema or a value that a different person wrote. With them, each check ends in a short time.
  *
+ * - `values` is `json`, so a check accepts only a value that JSON has.
  * - `patterns` is `linear`, so no regular expression needs a very long time.
  * - `maxDepth` is 1000. The stack of Node.js holds more levels, and 64 nested lists through a `$ref` need 127 levels.
  * - `maxSteps` is 10,000,000. A value of some million fields is below it, and a schema that doubles its work is not.
@@ -18,7 +19,7 @@ import { isRecord, kindOf } from "./read.js";
  *
  * To change one of them, spread this record: `{ ...UNTRUSTED_OPTIONS, maxSteps: 100_000 }`.
  */
-export const UNTRUSTED_OPTIONS = /* @__PURE__ */ Object.freeze({ patterns: "linear", maxDepth: 1000, maxSteps: 10_000_000, maxErrors: 10_000 });
+export const UNTRUSTED_OPTIONS = /* @__PURE__ */ Object.freeze({ values: "json", patterns: "linear", maxDepth: 1000, maxSteps: 10_000_000, maxErrors: 10_000 });
 /** The keywords of draft 2020-12 that the checker applies. */
 export const SUPPORTED_KEYWORDS = [
     "$schema",
@@ -94,6 +95,7 @@ const TYPES = new Set(["null", "boolean", "object", "array", "number", "string",
 function blankPlan(base, document, pointer) {
     return {
         base,
+        other: undefined,
         document,
         pointer,
         tracks: false,
@@ -253,9 +255,10 @@ function* schemaReader(registry, { raw, base: parentBase, document, pointer, dep
         registry.problems.push({ document, pointer, keyword: "", problem: `a schema is a record or a boolean, not ${kindOf(raw)}` });
         return true;
     }
-    const known = registry.plans.get(raw);
-    if (known !== undefined)
-        return known;
+    // A record that holds itself, with a relative `$id`, has a new address at each level. Its first plan is the plan of each level.
+    const outer = registry.open.get(raw);
+    if (outer !== undefined)
+        return outer;
     if (depth > registry.maxDepth) {
         registry.problems.push({ document, pointer, keyword: "maxDepth", problem: `the schema has more than ${registry.maxDepth} levels` });
         return true;
@@ -278,8 +281,17 @@ function* schemaReader(registry, { raw, base: parentBase, document, pointer, dep
                 registry.roots.set(base, raw);
         }
     }
+    const first = registry.plans.get(raw);
+    const known = planWith(first, base);
+    if (known !== undefined)
+        return known;
     const plan = blankPlan(base, document, pointer);
-    registry.plans.set(raw, plan);
+    if (first === undefined)
+        registry.plans.set(raw, plan);
+    else
+        [plan.other, first.other] = [first.other, plan];
+    if (Object.hasOwn(raw, "$id"))
+        registry.open.set(raw, plan);
     const below = (value, ...keys) => ({ raw: value, base, document, pointer: `${pointer}${pointerText(keys)}`, depth: depth + 1 });
     for (const key of Object.keys(raw)) {
         const value = raw[key];
@@ -445,7 +457,23 @@ function* schemaReader(registry, { raw, base: parentBase, document, pointer, dep
         }
     }
     plan.tracks = plan.unevaluatedItems !== undefined || plan.unevaluatedProperties !== undefined;
+    registry.open.delete(raw);
     return plan;
+}
+// This function gives the plan of a record at one base URI, from the first plan of the record.
+function planWith(first, base) {
+    let plan = first;
+    while (plan !== undefined && plan.base !== base)
+        plan = plan.other;
+    return plan;
+}
+// This function gives the plan of a schema record at a place with the base URI `base`. A record with an `$id` has its own base.
+function planAt(registry, raw, base) {
+    const first = isRecord(raw) ? registry.plans.get(raw) : undefined;
+    if (first === undefined)
+        return undefined;
+    const id = fieldOf(raw, "$id");
+    return planWith(first, typeof id === "string" ? resolveUri(base, splitFragment(id)[0]) : base);
 }
 // This function finds the schema of an address and a fragment. A fragment is empty, a JSON Pointer or the name of an anchor.
 function findSchema(registry, address, fragment) {
@@ -454,12 +482,13 @@ function findSchema(registry, address, fragment) {
     if (!registry.roots.has(address))
         return undefined;
     let current = registry.roots.get(address);
+    // The address of a record is its own base URI, or the base URI of the place that holds the record.
+    let plan = (isRecord(current) ? planWith(registry.plans.get(current), address) : undefined) ?? planAt(registry, current, address);
     // The base URI, the document and the JSON Pointer in the document of the last schema record on the way.
     let base = address;
     let document = address;
     let pointer = "";
     for (const token of fragment === "" ? [] : fragment.slice(1).split("/")) {
-        const plan = isRecord(current) ? registry.plans.get(current) : undefined;
         if (plan !== undefined)
             [base, document, pointer] = [plan.base, plan.document, plan.pointer];
         const key = token.replaceAll("~1", "/").replaceAll("~0", "~");
@@ -470,13 +499,14 @@ function findSchema(registry, address, fragment) {
         else
             return undefined;
         pointer += `/${token}`;
+        plan = planAt(registry, current, base);
     }
     if (typeof current === "boolean")
         return current;
     if (!isRecord(current))
         return undefined;
     // The target can be a record that no keyword of the specification holds, for example a value of `examples`. It is read now.
-    return registry.plans.get(current) ?? readSchema(registry, { raw: current, base, document, pointer, depth: 1 });
+    return plan ?? readSchema(registry, { raw: current, base, document, pointer, depth: 1 });
 }
 // This function gives each reference its target. The list of references grows when a target is read for the first time.
 function linkReferences(registry) {
@@ -527,7 +557,8 @@ function findLoops(registry) {
         open.add(plan);
         walk.push({ plan, next: samePlace(plan) });
     };
-    for (const start of registry.plans.values()) {
+    const starts = [...registry.plans.values()];
+    for (let start = starts.pop(); start !== undefined; start = start.other ?? starts.pop()) {
         if (!closed.has(start))
             enter(start);
         for (let top = walk.at(-1); top !== undefined; top = walk.at(-1)) {
@@ -776,6 +807,29 @@ function enumWords(plan, values) {
 function constWords(plan) {
     const text = (plan.constText ??= shortText(plan.const));
     return text === "" ? "the constant of the schema" : text;
+}
+// This function tells if JSON has a value, with each value in it. It adds one error for each value that JSON does not have,
+// until the list is full. The level of the value is `depth`.
+function isJson(run, value, at, depth, errors) {
+    if (value === null || typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value)))
+        return true;
+    if (!Array.isArray(value) && !isPlainObject(value)) {
+        hold(run, errors, fault(at, undefined, "values", false, typeof value === "number" ? "a finite number" : "a JSON value", kindOf(value)));
+        return false;
+    }
+    if (depth > run.limits.maxDepth)
+        throw new Stop("maxDepth");
+    spend(run, 1);
+    const names = Array.isArray(value) ? undefined : Object.keys(value);
+    const count = names?.length ?? value.length;
+    spend(run, smallSteps(count));
+    let valid = true;
+    for (let index = 0; index < count && (valid || !isFull(run, errors)); index++) {
+        const key = names === undefined ? index : names[index];
+        if (!isJson(run, value[key], { up: at, key }, depth + 1, errors))
+            valid = false;
+    }
+    return valid;
 }
 // This function tells if a schema accepts a value. With `errors`, it examines each keyword and adds one error for each
 // bad field, until the lists are full. With no `errors`, it stops at the first bad field. When the schema accepts the
@@ -1252,6 +1306,8 @@ function limitsOf(options, problems) {
     }
     if (!["any", "linear"].includes(options.patterns ?? "any"))
         bad("patterns", "the option patterns is any or linear");
+    if (!["any", "json"].includes(options.values ?? "any"))
+        bad("values", "the option values is any or json");
     if (!["all", "first"].includes(options.errors ?? "all"))
         bad("errors", "the option errors is all or first");
     return limits;
@@ -1264,14 +1320,14 @@ function limitError(limit, value, expected) {
 }
 // The checker with the mode `first` of a checker with the mode `all`. `schemaDecoder` uses it, because it gives one error.
 const FIRST_CHECKERS = /* @__PURE__ */ new WeakMap();
-function checkerOf(root, dynamics, limits, first) {
+function checkerOf(root, dynamics, limits, first, json) {
     // The mode `all` looks for one error more than the limit, because a full list with no more errors is complete.
     const own = { ...limits, maxErrors: first ? 1 : limits.maxErrors + 1 };
     return (value) => {
         const errors = [];
         const run = { scope: [], dynamics, active: [], limits: own, depth: 0, steps: limits.maxSteps, held: 0 };
         try {
-            if (accepts(root, value, undefined, undefined, run, errors, undefined))
+            if ((!json || isJson(run, value, undefined, 1, errors)) && accepts(root, value, undefined, undefined, run, errors, undefined))
                 return ok(value);
             if (errors.length > limits.maxErrors)
                 throw new Stop("maxErrors");
@@ -1293,8 +1349,10 @@ function checkerOf(root, dynamics, limits, first) {
  * no checker. Do not change the schema after the call.
  *
  * The checker reads only the own fields of a record, so a key, for example `__proto__` or `constructor`, is a usual key. A
- * missing field has the error of `required` at its own path, and its found kind is `undefined`. A value that JSON does
- * not have, for example `undefined` or `NaN`, has no type: each `type` refuses it.
+ * missing field has the error of `required` at its own path, and its found kind is `undefined`.
+ *
+ * The schema describes a value of JSON. For a value that a program made, set the option `values` to `json`. The check then
+ * refuses a `Date`, `NaN` and each other value that JSON does not have. With no option, `type: "object"` accepts a `Date`.
  *
  * The checker does these operations in a different way from a usual library:
  *
@@ -1319,6 +1377,7 @@ export function schemaChecker(schema, options = {}) {
         return err(problems);
     const registry = {
         plans: new Map(),
+        open: new Map(),
         roots: new Map(),
         anchors: new Map(),
         dynamics: new Map(),
@@ -1342,9 +1401,10 @@ export function schemaChecker(schema, options = {}) {
     }
     if (problems.length > 0)
         return err(problems);
-    const checker = checkerOf(root, registry.dynamics, limits, options.errors === "first");
+    const json = options.values === "json";
+    const checker = checkerOf(root, registry.dynamics, limits, options.errors === "first", json);
     if (options.errors !== "first")
-        FIRST_CHECKERS.set(checker, checkerOf(root, registry.dynamics, limits, true));
+        FIRST_CHECKERS.set(checker, checkerOf(root, registry.dynamics, limits, true, json));
     return ok(checker);
 }
 // This function reads the schema and each document of the option `schemas`, and links their references.
