@@ -216,6 +216,9 @@ importers:
       '@mark1russell7/ste-lint':
         specifier: ^0.12.0
         version: 0.12.5
+      '@mark1russell7/structures':
+        specifier: ^0.2.0
+        version: 0.2.0
       '@stryker-mutator/core':
         specifier: ^10.2.0
         version: 10.3.0(@types/node@26.6.12)
@@ -966,6 +969,10 @@ packages:
     resolution: {integrity: sha512-vR+yiGTVnAmPlSuybGhCjJVdWVuLc7wip/2Ync8PKmgeTkQqQFKfhNo2cnMuPIKdGgQPO91yO/DSM/F8okcldQ==}
     engines: {node: '>=22'}
     hasBin: true
+
+  '@mark1russell7/structures@0.2.0':
+    resolution: {integrity: sha512-wZv7B8pntUZIacmvbbuOSOu7K7oTOK8Lf9IfNo/vyP12hxjZon69da1N5wBnVr9g3nVWLmX0eqp0FNkYpiYI2Q==}
+    engines: {node: '>=22'}
 
   '@mark1russell7/text@0.0.30':
     resolution: {integrity: sha512-QGryxFTutzBexpnOS/rZFs0fDpTH3XB+Vv+DbN6p87ftvnfNU4NZ/SPY0FXKUYRnoXtvq1mxgYiaCZ7faQaJgA==}
@@ -2727,6 +2734,12 @@ snapshots:
       '@babel/parser': 7.29.21
       '@mark1russell7/files': 0.0.13
       js-tokens: 10.0.3
+
+  '@mark1russell7/structures@0.2.0':
+    dependencies:
+      '@mark1russell7/integer': 0.1.4
+      '@mark1russell7/rational': 0.1.8
+      '@mark1russell7/rigor-generators': 0.2.14
 
   '@mark1russell7/text@0.0.30': {}
 
