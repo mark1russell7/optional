@@ -1,5 +1,5 @@
 import { random, seedOf } from "@mark1russell7/rigor-generators";
-import { assertPackage, checkClaims, checkPackage, holdsAt, type LawName, type LawReport, type TypeForm } from "@mark1russell7/structures/catalog";
+import { assertPackage, checkClaims, checkPackage, LAWS, type AnyLaw, type LawName, type LawReport, type TypeForm } from "@mark1russell7/structures/catalog";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import packageJson from "../package.json" with { type: "json" };
@@ -100,7 +100,10 @@ describe("the claims of the entry", () => {
       "texts → optional texts: keepsIdentities",
     ]);
     for (const { s, law, arguments: values } of refuted) {
-      expect(holdsAt(s, law as LawName, values)).toBe(false);
+      const { arity, check }: AnyLaw = LAWS[law as LawName];
+      expect(values).toHaveLength(arity);
+      // The runner reads a throw as a failed law. This direct call lets a throw fail the test.
+      expect(check(s as never, values as never)).toBe(false);
       expect(s.claims).not.toHaveProperty(law);
     }
   });
