@@ -4,7 +4,7 @@
  * field. This entry has no dependency, and the root entry does not change.
  */
 import { err, ok } from "./index.js";
-import { counted, regexOf } from "./internal.js";
+import { counted, isStackEnd, regexOf } from "./internal.js";
 /** This function tells if a value is a record: an object that is not an array and not `null`. */
 export function isRecord(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -596,16 +596,23 @@ function jsonProblem(value, walk, depth) {
  * the value. Two accepted values lose a part in `JSON.stringify`: it writes `-0` as `0`, and it writes a list with no
  * field of another name.
  *
- * A `maxDepth` that is not an integer of 0 or more throws a `RangeError` when the decoder is made. With `NaN` or
- * `Infinity`, a value with a cycle has no end.
+ * A `maxDepth` that is not an integer of 0 or more, and not `Infinity`, throws a `RangeError` when the decoder is made.
+ * With `Infinity`, the stack of the program is the limit. A deeper value, and a value with a cycle, give an error at the root.
  */
 export function jsonDecoder(options = {}) {
     const maxDepth = options.maxDepth ?? DEFAULT_JSON_DEPTH;
-    if (!Number.isInteger(maxDepth) || maxDepth < 0)
-        throw new RangeError("the option maxDepth is an integer of 0 or more");
+    if (!(Number.isInteger(maxDepth) || maxDepth === Infinity) || maxDepth < 0)
+        throw new RangeError("the option maxDepth is an integer of 0 or more, or Infinity");
     return (value) => {
-        const bad = jsonProblem(value, { maxDepth, path: [], visits: 0, passed: undefined }, 0);
-        return bad === undefined ? ok(value) : err(bad);
+        try {
+            const bad = jsonProblem(value, { maxDepth, path: [], visits: 0, passed: undefined }, 0);
+            return bad === undefined ? ok(value) : err(bad);
+        }
+        catch (reason) {
+            if (!isStackEnd(reason))
+                throw reason;
+            return err(decodeError([], "fewer levels of lists and records, because the stack of the program is full", value));
+        }
     };
 }
 /** This decoder gives a JSON value of `DEFAULT_JSON_DEPTH` levels or less (`jsonDecoder`). */

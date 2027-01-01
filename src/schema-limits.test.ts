@@ -67,7 +67,7 @@ describe("the rule for patterns", () => {
 });
 
 it("refuses the value null of each option, because JSON text can hold it and null is not a limit", () => {
-  const names = ["maxDepth", "maxSteps", "maxErrors", "patterns", "values", "errors"];
+  const names = ["maxDepth", "maxSteps", "maxErrors", "patterns", "values", "errors", "unknown"];
   for (const name of names) expect(problemsOf(true, JSON.parse(`{"${name}":null}`) as SchemaOptions)).toMatchObject([{ document: "", pointer: "", keyword: name }]);
   // An option with the value undefined is an absent option.
   expect(problemsOf(true, Object.fromEntries(names.map((name) => [name, undefined])) as SchemaOptions)).toEqual([]);
@@ -337,6 +337,7 @@ describe("the options", () => {
     ["patterns", "fast"],
     ["errors", "one"],
     ["values", "dates"],
+    ["unknown", "refused"],
   ])("gives a problem for the option %s with the value %s", (name, value) => {
     const options = { [name]: value } as SchemaOptions;
     expect(problemsOf({}, options)).toMatchObject([{ document: "", pointer: "", keyword: name }]);

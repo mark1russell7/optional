@@ -5,7 +5,7 @@
  */
 
 import { err, ok, type Result } from "./index.js";
-import { counted, regexOf } from "./internal.js";
+import { counted, isStackEnd, regexOf } from "./internal.js";
 
 /** A record: an object that is not an array and not `null`, with values of an unknown type. */
 export type Fields = Readonly<Record<string, unknown>>;
@@ -664,7 +664,7 @@ export type JsonValue = null | boolean | number | string | readonly JsonValue[] 
 export interface JsonOptions {
   /**
    * The most levels of lists and records. The default is `DEFAULT_JSON_DEPTH`. A deeper value gives an error at the
-   * first list or record below the limit. The limit also stops a value with a cycle. It is an integer of 0 or more.
+   * first list or record below the limit. The limit also stops a value with a cycle. It is an integer of 0 or more, or `Infinity`.
    */
   readonly maxDepth?: number;
 }
@@ -720,15 +720,20 @@ function jsonProblem(value: unknown, walk: JsonWalk, depth: number): DecodeError
  * the value. Two accepted values lose a part in `JSON.stringify`: it writes `-0` as `0`, and it writes a list with no
  * field of another name.
  *
- * A `maxDepth` that is not an integer of 0 or more throws a `RangeError` when the decoder is made. With `NaN` or
- * `Infinity`, a value with a cycle has no end.
+ * A `maxDepth` that is not an integer of 0 or more, and not `Infinity`, throws a `RangeError` when the decoder is made.
+ * With `Infinity`, the stack of the program is the limit. A deeper value, and a value with a cycle, give an error at the root.
  */
 export function jsonDecoder(options: JsonOptions = {}): Decoder<JsonValue> {
   const maxDepth = options.maxDepth ?? DEFAULT_JSON_DEPTH;
-  if (!Number.isInteger(maxDepth) || maxDepth < 0) throw new RangeError("the option maxDepth is an integer of 0 or more");
+  if (!(Number.isInteger(maxDepth) || maxDepth === Infinity) || maxDepth < 0) throw new RangeError("the option maxDepth is an integer of 0 or more, or Infinity");
   return (value) => {
-    const bad = jsonProblem(value, { maxDepth, path: [], visits: 0, passed: undefined }, 0);
-    return bad === undefined ? ok(value as JsonValue) : err(bad);
+    try {
+      const bad = jsonProblem(value, { maxDepth, path: [], visits: 0, passed: undefined }, 0);
+      return bad === undefined ? ok(value as JsonValue) : err(bad);
+    } catch (reason) {
+      if (!isStackEnd(reason)) throw reason;
+      return err(decodeError([], "fewer levels of lists and records, because the stack of the program is full", value));
+    }
   };
 }
 

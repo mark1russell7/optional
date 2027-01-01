@@ -299,7 +299,7 @@ export type JsonValue = null | boolean | number | string | readonly JsonValue[] 
 export interface JsonOptions {
     /**
      * The most levels of lists and records. The default is `DEFAULT_JSON_DEPTH`. A deeper value gives an error at the
-     * first list or record below the limit. The limit also stops a value with a cycle. It is an integer of 0 or more.
+     * first list or record below the limit. The limit also stops a value with a cycle. It is an integer of 0 or more, or `Infinity`.
      */
     readonly maxDepth?: number;
 }
@@ -317,8 +317,8 @@ export declare const DEFAULT_JSON_DEPTH: number;
  * the value. Two accepted values lose a part in `JSON.stringify`: it writes `-0` as `0`, and it writes a list with no
  * field of another name.
  *
- * A `maxDepth` that is not an integer of 0 or more throws a `RangeError` when the decoder is made. With `NaN` or
- * `Infinity`, a value with a cycle has no end.
+ * A `maxDepth` that is not an integer of 0 or more, and not `Infinity`, throws a `RangeError` when the decoder is made.
+ * With `Infinity`, the stack of the program is the limit. A deeper value, and a value with a cycle, give an error at the root.
  */
 export declare function jsonDecoder(options?: JsonOptions): Decoder<JsonValue>;
 /** This decoder gives a JSON value of `DEFAULT_JSON_DEPTH` levels or less (`jsonDecoder`). */

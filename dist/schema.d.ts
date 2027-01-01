@@ -199,8 +199,11 @@ export declare function cachedSchemaChecker<T = unknown>(schema: unknown, option
  *
  * When no schema of `anyOf` or `oneOf` accepts the value, the error is from the schema that read the most of the value.
  * Schemas that refuse the same field join their expected values, for example `string or null`.
+ *
+ * @param checker - A checker of `schemaChecker`, or a function of a program that gives a list of errors. When that list is
+ * empty, the decoder refuses the value with an error at its root.
  */
-export declare function schemaDecoder<T>(checker: SchemaChecker<T>): Decoder<T>;
+export declare function schemaDecoder<T>(checker: (value: unknown) => Result<T, readonly SchemaError[]>): Decoder<T>;
 /**
  * This function checks one value against a schema of draft 2020-12, in one call. Its parameters and its result are data,
  * so a remote caller can use it. It reads the schema at each call: for many values, make one checker with

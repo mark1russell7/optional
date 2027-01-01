@@ -1,6 +1,7 @@
 // The full text, place and keyword of each error and of each problem. The official suite proves only which values are
 // valid, so these tables hold the rest: one row for each keyword, and one row for each kind of problem.
 import { describe, expect, it } from "vitest";
+import { err, type Result } from "./index.ts";
 import { ANNOTATION_KEYWORDS, schemaChecker, schemaDecoder, SUPPORTED_KEYWORDS, type SchemaError, type SchemaOptions, type SchemaProblem } from "./schema.ts";
 
 type Outcome = { readonly problems: readonly SchemaProblem[] } | { readonly errors: readonly SchemaError[] };
@@ -120,6 +121,9 @@ describe("the errors of a value", () => {
     // A checker that a program wrote has no mode `first`, so the decoder reads its list.
     const own = schemaDecoder(() => ({ tag: "err", error: [bad(["x"], "k", "/k", "one", "null"), bad(["y"], "k", "/k", "two", "null")] }));
     expect(own(null)).toEqual({ tag: "err", error: { path: ["x"], expected: "one", found: "null" } });
+    // The list of such a checker has the type of an array, which can be empty.
+    const empty: (value: unknown) => Result<string, readonly SchemaError[]> = () => err([]);
+    expect(schemaDecoder(empty)(null)).toEqual({ tag: "err", error: { path: [], expected: "a value that the checker accepts", found: "null" } });
   });
 
   it("compares the length of two lists, and the fields of two records", () => {

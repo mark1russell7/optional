@@ -313,6 +313,16 @@ describe("the values of enum and const", () => {
     }
   });
 
+  it("have a problem for a bad value below each limit of the check, and in a deep constant", () => {
+    expect(problemsOf({ const: [[[NaN]]] }, { values: "json", maxDepth: 2 })).toMatchObject([{ keyword: "const", problem: "JSON does not have the value at /0/0/0: it is not a finite number" }]);
+    let deep: unknown = NaN;
+    for (let level = 0; level < 20_000; level++) deep = [deep];
+    expect(problemsOf({ enum: [deep] }, UNTRUSTED_OPTIONS)).toMatchObject([{ keyword: "enum" }]);
+    // A record at two places has one read, and each bad value has its own place.
+    const shared = { a: 1 };
+    expect(problemsOf({ const: [shared, shared, { b: undefined }] }, { values: "json" })[0]?.problem).toContain(" at /2/b: ");
+  });
+
   it("do not run without an end when a constant holds itself", () => {
     const loop: unknown[] = [];
     loop.push(loop);

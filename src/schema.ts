@@ -8,9 +8,9 @@
  */
 
 import { err, ok, type Result } from "./index.js";
-import { counted, regexOf } from "./internal.js";
+import { counted, isStackEnd, regexOf } from "./internal.js";
 import { patternBound, type PatternBound } from "./pattern.js";
-import { fieldOf, formatPointer, isPlainObject, isRecord, kindOf, parsePointer, readStep, type DecodeError, type Decoder, type Fields, type Path, type ValueKind } from "./read.js";
+import { decodeError, fieldOf, formatPointer, isPlainObject, isRecord, kindOf, parsePointer, readStep, type DecodeError, type Decoder, type Fields, type Path, type ValueKind } from "./read.js";
 
 /** A JSON Schema: a record of keywords, or a boolean. The schema `true` accepts each value, and `false` refuses each value. */
 export type JsonSchema = boolean | Fields;
@@ -476,19 +476,34 @@ const isCount = (value: unknown): value is number => typeof value === "number" &
 const isNames = (value: unknown): value is string[] => Array.isArray(value) && value.every((name) => typeof name === "string");
 
 // This function gives the problem of a value of `enum` or `const` under the rule `json`, or `undefined`. A value that JSON
-// does not have is equal to no value that the rule accepts. The read stops at the limits of untrusted input, also with no
-// limit in the options, so a value that holds itself does not run without an end. The rest of such a value has no check.
+// does not have is equal to no value that the rule accepts. The function reads each list and each record one time, and it
+// keeps them in a list and not on the stack. Thus it reads a deep constant to its end, and a constant that holds itself has an end.
 function constantProblem(registry: Registry, value: unknown): string | undefined {
   if (!registry.json) return undefined;
-  const limits: SchemaLimits = { maxDepth: Math.min(registry.maxDepth, UNTRUSTED_OPTIONS.maxDepth), maxSteps: Math.min(registry.maxSteps, UNTRUSTED_OPTIONS.maxSteps), maxErrors: 1 };
-  const errors: SchemaError[] = [];
-  try {
-    isJson(blankRun(new Map(), limits, limits.maxSteps, false), value, undefined, 1, errors);
-  } catch (reason) {
-    if (!(reason instanceof Stop)) throw reason;
+  const parts: { readonly part: object; readonly at: Trail }[] = [];
+  const seen = new Set<object>();
+  // This function gives the problem of one value, and keeps a list or a record for the loop below.
+  const read = (item: unknown, at: Trail): string | undefined => {
+    if (isJsonScalar(item)) return undefined;
+    if (!isJsonPart(item)) {
+      const { pointer, expected } = notJson(item, at);
+      return `JSON does not have the value${pointer === "" ? "" : ` at ${pointer}`}: it is not ${expected}`;
+    }
+    if (!seen.has(item)) parts.push({ part: item, at });
+    seen.add(item);
+    return undefined;
+  };
+  let problem = read(value, undefined);
+  for (const { part, at } of parts) {
+    const names = Array.isArray(part) ? undefined : Object.keys(part);
+    const count = names?.length ?? (part as readonly unknown[]).length;
+    for (let index = 0; index < count && problem === undefined; index++) {
+      const key = names === undefined ? index : (names[index] as string);
+      problem = read((part as Fields)[key], { up: at, key });
+    }
+    if (problem !== undefined) break;
   }
-  const [error] = errors;
-  return error === undefined ? undefined : `JSON does not have the value${error.pointer === "" ? "" : ` at ${error.pointer}`}: it is not ${error.expected}`;
+  return problem;
 }
 
 // One schema to read: its place in the documents, and the count of the schemas around it.
@@ -1131,12 +1146,21 @@ function constWords(plan: Plan): string {
   return text === "" ? "the constant of the schema" : text;
 }
 
+const isJsonScalar = (value: unknown): boolean =>
+  value === null || typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value));
+
+const isJsonPart = (value: unknown): value is readonly unknown[] | Fields => Array.isArray(value) || isPlainObject(value);
+
+// The error of a value that is not a scalar and not a part of JSON.
+const notJson = (value: unknown, at: Trail): SchemaError =>
+  fault(at, undefined, "values", false, typeof value === "number" ? "a finite number" : "a JSON value", kindOf(value));
+
 // This function tells if JSON has a value, with each value in it. It adds one error for each value that JSON does not have,
 // until the list is full. The level of the value is `depth`.
 function isJson(run: Run, value: unknown, at: Trail, depth: number, errors: SchemaError[]): boolean {
-  if (value === null || typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) return true;
-  if (!Array.isArray(value) && !isPlainObject(value)) {
-    hold(run, errors, fault(at, undefined, "values", false, typeof value === "number" ? "a finite number" : "a JSON value", kindOf(value)));
+  if (isJsonScalar(value)) return true;
+  if (!isJsonPart(value)) {
+    hold(run, errors, notJson(value, at));
     return false;
   }
   if (depth > run.limits.maxDepth) throw new Stop("maxDepth");
@@ -1642,10 +1666,6 @@ function limitsOf(options: SchemaOptions, problems: SchemaProblem[]): SchemaLimi
   return limits;
 }
 
-// This function tells if an exception is the end of the stack. The text and the class are different in each engine.
-const isStackEnd = (reason: unknown): boolean =>
-  reason instanceof Error && ((reason instanceof RangeError && /call stack/i.test(reason.message)) || reason.name === "InternalError");
-
 // The error of a check that stopped at a limit. It is an error of the full value, so its path is the root.
 function limitError(limit: keyof SchemaLimits, value: unknown, expected: string): SchemaError {
   return { path: [], expected, found: kindOf(value), pointer: "", keyword: limit, schemaPointer: "" };
@@ -1789,14 +1809,17 @@ function readDocuments(registry: Registry, schema: unknown, schemas: Readonly<Re
  *
  * When no schema of `anyOf` or `oneOf` accepts the value, the error is from the schema that read the most of the value.
  * Schemas that refuse the same field join their expected values, for example `string or null`.
+ *
+ * @param checker - A checker of `schemaChecker`, or a function of a program that gives a list of errors. When that list is
+ * empty, the decoder refuses the value with an error at its root.
  */
-export function schemaDecoder<T>(checker: SchemaChecker<T>): Decoder<T> {
+export function schemaDecoder<T>(checker: (value: unknown) => Result<T, readonly SchemaError[]>): Decoder<T> {
   const check = (DECODER_CHECKERS.get(checker as SchemaChecker<never>) as SchemaChecker<T> | undefined) ?? checker;
   return (value) => {
     const result = check(value);
     if (result.tag === "ok") return result;
-    const { path, expected, found } = result.error[0];
-    return err({ path, expected, found });
+    const [first] = result.error;
+    return err(first === undefined ? decodeError([], "a value that the checker accepts", value) : { path: first.path, expected: first.expected, found: first.found });
   };
 }
 

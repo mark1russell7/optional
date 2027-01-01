@@ -124,10 +124,22 @@ describe("decodePattern", () => {
 });
 
 describe("jsonDecoder", () => {
-  it("refuses a limit that is not an integer of 0 or more", () => {
-    for (const maxDepth of [Number.NaN, Infinity, -1, 1.5]) expect(() => jsonDecoder({ maxDepth }), String(maxDepth)).toThrow(RangeError);
+  it("refuses a limit that is not an integer of 0 or more and not Infinity", () => {
+    for (const maxDepth of [Number.NaN, -Infinity, -1, 1.5]) expect(() => jsonDecoder({ maxDepth }), String(maxDepth)).toThrow(RangeError);
     expect(isOk(jsonDecoder({ maxDepth: 0 })(1))).toBe(true);
     expect(isOk(jsonDecoder({ maxDepth: 0 })([]))).toBe(false);
+  });
+
+  it("has no limit with Infinity, and the end of the stack is an error and no exception", () => {
+    const decode = jsonDecoder({ maxDepth: Infinity });
+    let deep: unknown = 1;
+    for (let level = 0; level < 200; level++) deep = [deep];
+    expect(isOk(decode(deep))).toBe(true);
+    const loop: unknown[] = [];
+    loop.push(loop);
+    for (const maxDepth of [Infinity, 1e9]) expect(jsonDecoder({ maxDepth })(loop)).toMatchObject({ tag: "err", error: { path: [], found: "array" } });
+    const reason = new RangeError("a bad value");
+    expect(() => decode({ get a(): never { throw reason; } })).toThrow(reason);
   });
 
   it("reads a shared record a small number of times, and finds the same problems", () => {

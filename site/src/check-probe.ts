@@ -73,6 +73,9 @@ check("the broken implementation fails the identity laws on o", await until(() =
 click("#broken");
 check("the package passes again", await until(() => failing().length === 0), failing().join());
 
-check("the API table shows a live result for each row", $$("#api-rows tr").length === 18 && $$("#api-rows output").every((o) => (o.textContent ?? "") !== ""), `${$$("#api-rows tr").length} rows`);
+const rows = () => $$('#api-tables [data-entry="."] tbody tr');
+check("each row of the root entry shows a live result", rows().length > 0 && rows().every((row) => row.querySelector("output") !== null), `${rows().length} rows`);
+const outputs = () => $$("#api-tables output");
+check("no live result is empty", outputs().length > 0 && outputs().every((o) => (o.textContent ?? "") !== ""), `${outputs().length} results`);
 
 export {};

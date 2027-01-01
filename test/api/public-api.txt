@@ -666,7 +666,7 @@ export declare function pointerText(path: Path): string;
 export declare function schemaChecker<T = unknown>(schema: unknown, options?: SchemaOptions): Result<SchemaChecker<T>, SchemaProblems>;
 
 ### ./schema#schemaDecoder
-export declare function schemaDecoder<T>(checker: SchemaChecker<T>): Decoder<T>;
+export declare function schemaDecoder<T>(checker: (value: unknown) => Result<T, readonly SchemaError[]>): Decoder<T>;
 
 ### ./structure#Binary
 export interface Binary<T> {

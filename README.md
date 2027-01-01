@@ -276,10 +276,10 @@ pnpm build    # dist/: commit it after a change, because a github: dependency do
 
 The package has no linter and no formatter of TypeScript, because the template of these repositories gives none to a package. The type check is strict, and `pnpm lint:ste` examines the prose.
 
-CI times two things, because a time from a shared computer tells nothing:
+Two scripts read times. Start them in CI only, because a time from a shared computer tells nothing:
 
-- `bench/speed-gate.ts` times each case on the base commit and on the head.
-- `bench/growth-gate.ts` compares the time of each case for 1,000 and for 10,000 items. It finds a cost that grows as the square.
+- `bench/speed-gate.ts` times each case on the base commit and on the head. The workflow `speed.yml` starts it on each pull request that changes `dist/` or `bench/`.
+- `bench/growth-gate.ts` compares the time of each case for 1,000 and for 10,000 items. It finds a cost that grows as the square. No workflow starts it at this time: its step is in the patch `notes/workflow-gates.patch`.
 
 ## Writing style
 
