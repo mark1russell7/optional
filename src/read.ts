@@ -205,7 +205,7 @@ function httpTimeOfText(value: unknown, last: Date | undefined): number | undefi
   const asctime = ASCTIME.exec(value);
   if (asctime === null) return undefined;
   const [, month = "", day = "", hour = "", minute = "", second = "", year = ""] = asctime;
-  return instantOf(Number(year), monthOf(month), Number(day.trim()), Number(hour), Number(minute), Number(second), 0, 0);
+  return instantOf(Number(year), monthOf(month), Number(day), Number(hour), Number(minute), Number(second), 0, 0);
 }
 
 // This function gives the offset of a zone of RFC 5322, in minutes east of UTC, or `undefined` for an unknown zone.
