@@ -156,7 +156,9 @@ const monthOf = (name: string): number => MONTHS.indexOf(name.toLowerCase()) + 1
  *
  * Upper case and lower case letters of the names give the same time. The name of the day is not compared with the date.
  * A year of two digits from 00 to 49 is from 2000 to 2049. A year of two digits from 50 to 99 is from 1950 to 1999. The
- * military zones other than `Z` give `undefined`, because RFC 822 gave them the wrong sign. An ISO 8601 text, a space at
+ * military zones other than `Z` give `undefined`, because RFC 822 gave them the wrong sign.
+ *
+ * An ISO 8601 text, a space at
  * an end and a day that its month does not have also give `undefined`. A leap second has the same rule as in `readTime`.
  *
  * RFC 9110 has a different rule for the year of two digits of its RFC 850 form, and that rule needs the present time.

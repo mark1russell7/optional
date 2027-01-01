@@ -1747,7 +1747,7 @@ const NO_OPTIONS: SchemaOptions = {};
  * record of options. Use it where a schema comes in at each call, for example in a component. Then no caller needs a cache.
  *
  * The same record is the same object, not an equal one. Keep the options in a constant, for example `UNTRUSTED_OPTIONS`: a
- * new record at each call reads the schema again. Do not change the schema or the options after the first call. The cache
+ * new record at each call reads the schema again. Do not change the schema or the options after the first use. The cache
  * does not keep a schema in memory that the program does not use.
  *
  * @param schema - The schema, as for `schemaChecker`. A schema that is not a record is read at each call.
