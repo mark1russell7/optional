@@ -22,7 +22,8 @@ Repairs that change a result:
 - A schema loop inside `not`, `if`, `oneOf` or `contains` refuses the value, as each other loop does. Before, it could accept the value.
 - A key of `schemas` with a fragment, and a constant that JSON does not have under the rule `json`, give a problem of the schema.
 - A text with a lone surrogate is not a member of the domain of texts in `/structure`, as in the JSON decoder.
-- The checks of `anyOf`, of a long `enum` and of shared records do less work.
+- A value that a later schema of `anyOf` accepts needs less work, and a value that each schema refuses needs a little more.
+- The checks of a long `enum` and of shared records do less work.
 - Some words of errors are more exact. Code that compares the full text of an error needs a look.
 - The lists of errors have a narrower type. Code that reads them needs no change. Code that writes its own function of the type `SchemaChecker` gives a list with one error or more. `schemaDecoder` also accepts a function that gives any list of errors.
 
