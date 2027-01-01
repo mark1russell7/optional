@@ -1,6 +1,9 @@
+import { seedOf } from "@mark1russell7/rigor-generators";
 import * as fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { filter, flatMap, fromNullable, fromSentinel, getOr, isNone, isSome, map, none, some, toSentinel, unwrap, type Optional } from "./index.ts";
+
+fc.configureGlobal({ ...fc.readConfigureGlobal(), seed: seedOf("optional/index") | 0 });
 
 const optional = <T>(value: fc.Arbitrary<T>): fc.Arbitrary<Optional<T>> => fc.oneof(fc.constant(none), value.map((v) => some(v)));
 const NotFound: unique symbol = Symbol("NotFound");
@@ -87,5 +90,19 @@ describe("Optional", () => {
         expect(toSentinel(o, NotFound)).toBe(value);
       }),
     );
+  });
+
+  it("the sentinel form finds the sentinels NaN, 0, -0, false and an empty text", () => {
+    const sentinels = fc.constantFrom<number | boolean | string>(Number.NaN, 0, -0, false, "");
+    fc.assert(
+      fc.property(fc.oneof(fc.integer(), fc.boolean(), fc.string(), sentinels), sentinels, (value, sentinel) => {
+        const o = fromSentinel(value, sentinel);
+        expect(isNone(o)).toBe(value === sentinel || (Number.isNaN(value) && Number.isNaN(sentinel)));
+        if (isSome(o)) expect(toSentinel(o, sentinel)).toBe(value);
+      }),
+    );
+    expect(fromSentinel(Number.NaN, Number.NaN)).toBe(none);
+    expect(fromSentinel(-0, 0)).toBe(none);
+    expectTypeOf(fromSentinel<number, typeof NotFound>(1, NotFound)).toEqualTypeOf<Optional<number>>();
   });
 });

@@ -1,6 +1,6 @@
 /**
- * The Optional and the Result of the family. An optional is a value that is present (`Some`) or absent (`None`). The
- * packages render and Vex use this form. `fromSentinel` and `toSentinel` convert between this form and a sentinel form.
+ * The Optional and the Result of the family. An optional is a value that is present (`Some`) or absent (`None`).
+ * `fromSentinel` and `toSentinel` convert between this form and a sentinel form.
  *
  * A result is a value (`Ok`) or an error (`Err`). `fromOptional` and `toOptional` convert between the two.
  * A validation is a value (`Valid`) or all errors (`Invalid`). `collectResults` makes it from a list of results.
@@ -68,9 +68,9 @@ export const fromNullable = <T>(value: T | null | undefined): Optional<NonNullab
 
 /**
  * This function changes a value of the sentinel form into an optional. In the sentinel form, the value `sentinel`
- * means "absent", for example a symbol `NotFound`.
+ * means "absent", for example a symbol `NotFound`. The sentinel `NaN` is equal to `NaN`, and `0` is equal to `-0`.
  */
-export const fromSentinel = <T, S>(value: T | S, sentinel: S): Optional<T> => (value === sentinel ? none : some(value as T));
+export const fromSentinel = <T, S>(value: T | S, sentinel: S): Optional<T> => (value === sentinel || Object.is(value, sentinel) ? none : some(value as T));
 
 /** This function changes an optional into the sentinel form: an absent value becomes `sentinel`. */
 export const toSentinel = <T, S>(o: Optional<T>, sentinel: S): T | S => (isSome(o) ? o.value : sentinel);
@@ -118,12 +118,23 @@ export const mapErr = <T, E, F>(r: Result<T, E>, f: (e: E) => F): Result<T, F> =
 /** This function applies `f`, which gives a result, to a value. An error stays the same. */
 export const flatMapResult = <T, U, E, F = E>(r: Result<T, E>, f: (v: T) => Result<U, F>): Result<U, E | F> => (isOk(r) ? f(r.value) : r);
 
+// The type of a promise. For the type `any`, it is `never`, so a function with the type `() => any` keeps the usual form.
+type PromiseOnly<P> = 0 extends 1 & P ? never : P;
+
 /** This function gives the value, or `fallback` for an error. */
 export const getOkOr = <T, U, E>(r: Result<T, E>, fallback: U): T | U => (isOk(r) ? r.value : fallback);
 
 /**
+ * This form takes a function that gives a promise. Its result is `ok` of the promise, also when the promise rejects
+ * later. Thus it does not catch the rejection.
+ *
+ * @deprecated Use `tryCatchAsync` for a function that gives a promise.
+ */
+export function tryCatch<P extends PromiseLike<unknown>>(f: () => PromiseOnly<P>): Result<P, unknown>;
+export function tryCatch<P extends PromiseLike<unknown>, E>(f: () => PromiseOnly<P>, onError: (thrown: unknown) => E): Result<P, E>;
+/**
  * This function starts `f`, and gives its value as `ok`. When `f` throws, the result is `err` of the thrown value, or of
- * `onError` of the thrown value.
+ * `onError` of the thrown value. It does not wait for a promise: `tryCatchAsync` does that.
  */
 export function tryCatch<T>(f: () => T): Result<T, unknown>;
 export function tryCatch<T, E>(f: () => T, onError: (thrown: unknown) => E): Result<T, E>;
@@ -187,8 +198,14 @@ export type Validation<T, E> = Valid<T> | Invalid<E>;
 /** This function wraps the value of a check that found no error. */
 export const valid = <T>(value: T): Valid<T> => ({ tag: "valid", value });
 
-/** This function wraps the errors of a check. There is one error or more. */
+/** This function wraps the errors of a check. There is one error or more. For a list of errors, use `invalidOf`. */
 export const invalid = <E>(...errors: readonly [E, ...E[]]): Invalid<E> => ({ tag: "invalid", errors });
+
+/**
+ * This function wraps a list of errors. The list has one error or more, and it has no limit of its length. The engine
+ * limits the count of the arguments of `invalid`.
+ */
+export const invalidOf = <E>(errors: readonly [E, ...E[]]): Invalid<E> => ({ tag: "invalid", errors });
 
 /** This function tells if a validation is a value. */
 export const isValid = <T, E>(v: Validation<T, E>): v is Valid<T> => v.tag === "valid";
@@ -196,11 +213,19 @@ export const isValid = <T, E>(v: Validation<T, E>): v is Valid<T> => v.tag === "
 /** This function applies `f` to a value. The errors stay the same. */
 export const mapValidation = <T, U, E>(v: Validation<T, E>, f: (value: T) => U): Validation<U, E> => (isValid(v) ? valid(f(v.value)) : v);
 
-/** This function joins two validations. Two values become the value of `join`. Otherwise, the result has the errors of `a` and then the errors of `b`. */
+/**
+ * This function joins two validations. Two values become the value of `join`. Otherwise, the result has the errors of `a`
+ * and then the errors of `b`.
+ *
+ * Each join copies the two lists of errors. Thus the cost of a fold over a list grows with the square of the count of
+ * errors. Use `collectResults` for a list: it makes one list of errors.
+ */
 export const joinValidations = <A, B, C, E, F = E>(a: Validation<A, E>, b: Validation<B, F>, join: (x: A, y: B) => C): Validation<C, E | F> => {
   if (isValid(a)) return isValid(b) ? valid(join(a.value, b.value)) : b;
   return isValid(b) ? a : { tag: "invalid", errors: [...a.errors, ...b.errors] };
 };
+
+const hasOne = <E>(list: readonly E[]): list is readonly [E, ...E[]] => list.length > 0;
 
 /** This function gives the values of a list of results. When one result or more is an error, it gives all errors in the order of the list. */
 export const collectResults = <T, E>(results: Iterable<Result<T, E>>): Validation<readonly T[], E> => {
@@ -210,8 +235,7 @@ export const collectResults = <T, E>(results: Iterable<Result<T, E>>): Validatio
     if (isOk(result)) values.push(result.value);
     else errors.push(result.error);
   }
-  const [first, ...rest] = errors;
-  return errors.length === 0 ? valid(values) : { tag: "invalid", errors: [first as E, ...rest] };
+  return hasOne(errors) ? invalidOf(errors) : valid(values);
 };
 
 /** This function changes a result into a validation: a value becomes `valid`, and an error becomes `invalid`. */

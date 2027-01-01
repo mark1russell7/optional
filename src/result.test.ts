@@ -1,5 +1,6 @@
+import { seedOf } from "@mark1russell7/rigor-generators";
 import * as fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   err,
   flatMapResult,
@@ -18,6 +19,8 @@ import {
   type Optional,
   type Result,
 } from "./index.ts";
+
+fc.configureGlobal({ ...fc.readConfigureGlobal(), seed: seedOf("optional/result") | 0 });
 
 const result = <T, E>(value: fc.Arbitrary<T>, error: fc.Arbitrary<E>): fc.Arbitrary<Result<T, E>> =>
   fc.oneof(value.map((v) => ok(v)), error.map((e) => err(e)));
@@ -94,6 +97,18 @@ describe("Result", () => {
         (e) => (e instanceof Error ? e.message : "?"),
       ),
     ).toEqual(err("bad"));
+  });
+
+  it("tryCatch has a deprecated form for a promise, and the usual form for each other type", () => {
+    const late = tryCatch(async () => 3);
+    expectTypeOf(late).toEqualTypeOf<Result<Promise<number>, unknown>>();
+    expect(isOk(late)).toBe(true);
+    expectTypeOf(tryCatch(async () => 3, String)).toEqualTypeOf<Result<Promise<number>, string>>();
+    expectTypeOf(tryCatch(() => 3)).toEqualTypeOf<Result<number, unknown>>();
+    expectTypeOf(tryCatch(() => 3, String)).toEqualTypeOf<Result<number, string>>();
+    expectTypeOf(tryCatch<number>(() => 3)).toEqualTypeOf<Result<number, unknown>>();
+    expectTypeOf(tryCatch(() => JSON.parse("3"))).toEqualTypeOf<Result<ReturnType<typeof JSON.parse>, unknown>>();
+    expectTypeOf(tryCatch<unknown>(() => JSON.parse("3"))).toEqualTypeOf<Result<unknown, unknown>>();
   });
 
   it("tryCatchAsync gives ok for a value, and err for a throw or a rejection", async () => {
