@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import type { SpeedArm, SpeedCase } from "@mark1russell7/rigor-bench/speed-gate";
 import { canonicalJson, random, sha256Hex } from "@mark1russell7/rigor-generators";
 
+type Root = typeof import("../src/index.ts");
 type Read = typeof import("../src/read.ts");
 type Schema = typeof import("../src/schema.ts");
 
@@ -74,5 +75,31 @@ export const CASES: Readonly<Record<string, SpeedCase>> = {
     if (checker.tag === "err") throw new Error(`the schema of the case has a problem: ${canonicalJson(checker.error)}`);
     const records = recordsOf(2000);
     return armOf(() => checker.value(records).tag);
+  },
+  "check 2000 texts against an enum of 2000 names": async (root) => {
+    const { schemaChecker } = await load<Schema>(root, "schema.js");
+    const names = Array.from({ length: 2000 }, (_, at) => `name-${at}`);
+    const checker = schemaChecker({ type: "array", items: { enum: names } });
+    if (checker.tag === "err") throw new Error(`the schema of the case has a problem: ${canonicalJson(checker.error)}`);
+    const texts = names.toReversed();
+    return armOf(() => checker.value(texts).tag);
+  },
+  "check 1500 records against an anyOf that refuses each": async (root) => {
+    const { schemaChecker } = await load<Schema>(root, "schema.js");
+    const checker = schemaChecker({ anyOf: [{ type: "string" }, { type: "object", required: ["absent"] }] });
+    if (checker.tag === "err") throw new Error(`the schema of the case has a problem: ${canonicalJson(checker.error)}`);
+    const records = recordsOf(2000);
+    return armOf(() => records.map((record) => checker.value(record).tag));
+  },
+  "decode a list of 1500 records with one key for each": async (root) => {
+    const { decodeFields, decodeText, decodeUniqueList } = await load<Read>(root, "read.js");
+    const decode = decodeUniqueList(decodeFields({ id: decodeText }), "events", ({ id }) => id);
+    const records = recordsOf(2000);
+    return armOf(() => decode(records).tag);
+  },
+  "collect 20000 results with 10000 errors": async (root) => {
+    const { collectResults, err, ok } = await load<Root>(root, "index.js");
+    const results = Array.from({ length: 20_000 }, (_, at) => (at % 2 === 0 ? ok(at) : err(at)));
+    return armOf(() => collectResults(results).tag);
   },
 };
