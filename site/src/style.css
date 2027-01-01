@@ -970,6 +970,12 @@ td.live output {
   td.live output {
     overflow-wrap: anywhere;
   }
+
+  /* The name of a function with its parameters can be wider than the card. */
+  td code.name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .install {
