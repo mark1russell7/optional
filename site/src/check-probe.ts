@@ -51,6 +51,14 @@ check("a new step adds a station", await until(() => states().length === before 
 click('#presets [data-preset="why"]');
 check("some(null) is present, so map gives some(0)", await until(() => result() === "some(0)"), result());
 
+const entries = () => $$("#api-tables .entry").map((entry) => `${entry.dataset["entry"]} ${entry.querySelectorAll("tbody tr").length > 0}`);
+check("the page has one table for each entry of the package", entries().join() === ". true,./read true,./schema true,./structure true", entries().join());
+
+const feed = () => $$("#feed-lines li").map((line) => line.textContent).join("; ");
+check("the decoder names each bad field of the first text", feed() === "$.title: expected text, found undefined; $.items[1].sent: expected time, found string", feed());
+type("#feed-text", '{ "title": "Floods", "items": [] }');
+check("the decoder gives the value of a good text", await until(() => $("#feed-result")?.dataset["state"] === "ok"), feed());
+
 const laws = () => $$("#law-list .law");
 check("the panel shows the seven laws", await until(() => laws().length === 7), `${laws().length} laws`);
 check(

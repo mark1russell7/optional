@@ -9,6 +9,7 @@
  * @packageDocumentation
  */
 import { type Optional, type Result, type Validation } from "./index.js";
+import { type JsonValue } from "./read.js";
 /** The seeded draws that a sampler reads. A `Random` of `@mark1russell7/rigor-generators` has these methods. */
 export interface Draw {
     /** This function gives `true` with the probability `p`. */
@@ -79,7 +80,7 @@ export interface MonoidClaims extends SemigroupClaims {
     readonly rightIdentity: true;
 }
 /** The fields of a semigroup and of a monoid. */
-interface Join<T> {
+export interface Join<T> {
     readonly name: string;
     readonly carrier: Carrier<T>;
     readonly op: Binary<T>;
@@ -134,10 +135,8 @@ export interface Monad<C, A> extends Omit<Functor<C, A>, "level" | "claims"> {
     readonly arrows: readonly Mapping<A, C>[];
     readonly claims: MonadClaims;
 }
-/** A value of JSON. */
-export type Json = null | boolean | number | string | readonly Json[] | {
-    readonly [key: string]: Json;
-};
+/** A value of JSON. It is the type `JsonValue` of the entry `/read`. */
+export type Json = JsonValue;
 /** The way of a domain to JSON and back. The decoder refuses each value that `encode` does not give. */
 export interface Codec<T> {
     readonly level: "codec";
@@ -237,16 +236,21 @@ export declare const validationFunctor: <T, E>(value: Carrier<T>, error: Carrier
 /**
  * This function makes the monoid of the validations from a monoid of the values. Two values join, and errors make one
  * list. The identity is the valid identity of the values. The order of the errors is a part of the result, so this
- * monoid is not commutative.
+ * monoid is not commutative. A list keeps an error that comes two times, so the monoid is not idempotent.
  *
  * @param monoid - The monoid of the values.
  * @param error - The domain of the errors.
  * @param carrier - The domain of the validations.
+ * @param errors - Two different errors. With them, the field `refuted` has a counterexample of the two laws. Two equal
+ * errors give no counterexample, and the function then throws a `RangeError`.
  */
-export declare const validationMonoid: <T, E>(monoid: Monoid<T>, error: Carrier<E>, carrier?: Carrier<Validation<T, E>>) => Monoid<Validation<T, E>>;
-/** The domain of the whole numbers that a double holds with no loss. It does not have `-0`. */
+export declare const validationMonoid: <T, E>(monoid: Monoid<T>, error: Carrier<E>, carrier?: Carrier<Validation<T, E>>, errors?: readonly [E, E]) => Monoid<Validation<T, E>>;
+/**
+ * The domain of the whole numbers that a double holds with no loss. It does not have `-0`. The entry `/read` accepts `-0`
+ * in a value of JSON, because `JSON.parse` gives it. But `JSON.stringify` writes it as `0`, so a codec of `-0` has a loss.
+ */
 export declare const WHOLE_NUMBERS: Carrier<number>;
-/** The domain of the texts. */
+/** The domain of the texts. A lone surrogate is not in a text of JSON, as in the entry `/read`. */
 export declare const TEXTS: Carrier<string>;
 /** The whole numbers as JSON numbers. */
 export declare const WHOLE_NUMBER_JSON: Codec<number>;
@@ -367,5 +371,4 @@ export declare const TYPES: readonly [{
     readonly structures: readonly [Functor<Validation<string, string>, string>, Monoid<Validation<string, string>>];
     readonly maps: readonly [];
 }];
-export {};
 //# sourceMappingURL=structure.d.ts.map

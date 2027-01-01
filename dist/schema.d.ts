@@ -1,6 +1,7 @@
 /**
  * The check of a value against a JSON Schema of draft 2020-12. `schemaChecker` reads a schema one time and gives a
- * checker. The checker gives a `Result`: the value, or one error for each bad field, with its path and its JSON Pointer.
+ * checker. The checker gives a `Result`: the value, or its errors. A bad field has one error or more: one for each keyword
+ * that refuses it. Each error has the path and the JSON Pointer of the field.
  *
  * The entry reads a schema as data. It makes no code from a text at run time, so it operates under a content security
  * policy with no `unsafe-eval`. This entry has no dependency, and the other entries do not change.
@@ -11,7 +12,8 @@ import { type DecodeError, type Decoder, type Fields, type Path } from "./read.j
 export type JsonSchema = boolean | Fields;
 /**
  * The error of one bad field. It has the three fields of the `DecodeError` of the entry `/read`, and three more fields.
- * The error does not hold the value, so a message of the error does not show the data.
+ * The error does not hold the value, but its path and its pointer hold the keys of the data. When the keys of a record are
+ * secret, use only `schemaPointer` in a message.
  */
 export interface SchemaError extends DecodeError {
     /** The JSON Pointer (RFC 6901) of the bad field in the value. An empty text is the root value. */
@@ -25,6 +27,8 @@ export interface SchemaError extends DecodeError {
     /** The JSON Pointer of the keyword in the schema. It goes through each `$ref` on the way, for example `/properties/a/$ref/type`. */
     readonly schemaPointer: string;
 }
+/** A list of errors with one error or more. A check that refuses a value always has an error. */
+export type SchemaErrors = readonly [SchemaError, ...SchemaError[]];
 /** A problem of a schema: a keyword with a wrong value, a reference with no target, or a dialect that is not draft 2020-12. */
 export interface SchemaProblem {
     /** The address of the document of the problem: a key of the option `schemas`, or an empty text for the schema of the call. */
@@ -36,16 +40,18 @@ export interface SchemaProblem {
     /** The problem, in words. */
     readonly problem: string;
 }
+/** A list of problems with one problem or more. */
+export type SchemaProblems = readonly [SchemaProblem, ...SchemaProblem[]];
 /**
  * The reason that `checkSchema` gives no value. The tag `schema` is a fault of the schema: the function did not read the
  * value. The tag `value` is a value that the schema refuses.
  */
 export type SchemaRefusal = {
     readonly tag: "schema";
-    readonly problems: readonly SchemaProblem[];
+    readonly problems: SchemaProblems;
 } | {
     readonly tag: "value";
-    readonly errors: readonly SchemaError[];
+    readonly errors: SchemaErrors;
 };
 /**
  * The limits of a check. Each limit is a count of 1 or more, so one input always gives the same result. A check with no
@@ -91,7 +97,8 @@ export declare const UNTRUSTED_OPTIONS: SchemaLimits & {
 export interface SchemaOptions extends Partial<SchemaLimits> {
     /**
      * More schema documents, each at its address. A `$ref` of the schema can refer to them. The checker does not fetch a
-     * document. An address is the base URI of its document, and an `$id` of the document adds a second address.
+     * document. An address is the base URI of its document, and an `$id` of the document adds a second address. The case
+     * of the scheme and the host, and the segments `.` and `..`, do not count. An address has no fragment.
      */
     readonly schemas?: Readonly<Record<string, unknown>>;
     /**
@@ -109,32 +116,41 @@ export interface SchemaOptions extends Partial<SchemaLimits> {
      *   `Date` and a `Map`. The keywords of a number accept `NaN`. `required` accepts a field with the value `undefined`.
      * - `json` refuses the value first. A number that is not finite gives one error with the keyword `values`. An
      *   object that is not a list or a plain object (`isPlainObject`) gives one too. The checker applies the schema only to
-     *   a value with no such error. A value of `JSON.parse` has none.
+     *   a value with no such error. A value of `JSON.parse` has none. A value of `enum` or `const` that JSON does not have
+     *   is a problem of the schema.
      */
     readonly values?: "any" | "json";
     /** The errors of a bad value: `all`, the default, or `first`. With `first`, the check stops at the first bad field. */
     readonly errors?: "all" | "first";
+    /**
+     * The rule for a word of a schema that is not a keyword of draft 2020-12, for example a misspelled `requird`.
+     *
+     * - `ignore`, the default, ignores it, as the specification tells.
+     * - `refuse` makes it a problem of the schema. A keyword of `UNSUPPORTED_KEYWORDS` is a problem too, with its reason.
+     */
+    readonly unknown?: "ignore" | "refuse";
 }
 /**
- * A checker gives the value when the schema accepts it, or one error for each bad field. The type `T` is a statement of
- * the caller: the checker does not prove that the schema describes `T`.
+ * A checker gives the value when the schema accepts it, or its errors: one for each keyword that refuses a field. The type
+ * `T` is a statement of the caller: the checker does not prove that the schema describes `T`.
  */
-export type SchemaChecker<T = unknown> = (value: unknown) => Result<T, readonly SchemaError[]>;
+export type SchemaChecker<T = unknown> = (value: unknown) => Result<T, SchemaErrors>;
 /**
  * The keywords of draft 2020-12 that the checker applies. The checker also reads the schemas of `definitions`, the name
- * of `$defs` in older drafts. That word is not a keyword of draft 2020-12, so it is not in the list.
+ * of `$defs` in older drafts. That word is not a keyword of draft 2020-12, so it is not in the list. The list is frozen.
  */
 export declare const SUPPORTED_KEYWORDS: readonly string[];
 /**
  * The keywords of draft 2020-12 that the checker reads as annotations. They refuse no value. Draft 2020-12 gives
- * `format` and the three content keywords no check by default.
+ * `format` and the three content keywords no check by default. The list is frozen.
  */
 export declare const ANNOTATION_KEYWORDS: readonly string[];
-/** The keywords of draft 2020-12 that the checker does not support, each with the reason. */
+/** The keywords of draft 2020-12 that the checker does not support, each with the reason. The record is frozen. */
 export declare const UNSUPPORTED_KEYWORDS: Readonly<Record<string, string>>;
 /**
- * This function gives the JSON Pointer (RFC 6901) of a path, for example `/items/0/id`. The root path gives an empty
- * text. A `~` of a key becomes `~0`, and a `/` becomes `~1`.
+ * This function gives the JSON Pointer (RFC 6901) of a path, for example `/items/0/id`.
+ *
+ * @deprecated Use `formatPointer` of the entry `/read`. It is the same function.
  */
 export declare function pointerText(path: Path): string;
 /**
@@ -163,11 +179,26 @@ export declare function pointerText(path: Path): string;
  * @param schema - The schema: a record of keywords or a boolean. A `$schema` names draft 2020-12, or is absent.
  * @param options - More schema documents for the references, the rule for patterns, the limits and the mode of the errors.
  */
-export declare function schemaChecker<T = unknown>(schema: unknown, options?: SchemaOptions): Result<SchemaChecker<T>, readonly SchemaProblem[]>;
+export declare function schemaChecker<T = unknown>(schema: unknown, options?: SchemaOptions): Result<SchemaChecker<T>, SchemaProblems>;
 /**
- * This function makes a decoder of the entry `/read` from a checker. The decoder gives the first error of the checker
- * as a `DecodeError`. It stops at the first bad field, also with a checker that gives all errors. Thus the checker goes
- * where a decoder goes, for example in the shape of `decodeFields`.
+ * This function gives the result of `schemaChecker`, and keeps it for the next call with the same schema record and the same
+ * record of options. Use it where a schema comes in at each call, for example in a component. Then no caller needs a cache.
+ *
+ * The same record is the same object, not an equal one. Keep the options in a constant, for example `UNTRUSTED_OPTIONS`: a
+ * new record at each call reads the schema again. Do not change the schema or the options after the first use. The cache
+ * does not keep a schema in memory that the program does not use.
+ *
+ * @param schema - The schema, as for `schemaChecker`. A schema that is not a record is read at each call.
+ * @param options - The options, as for `schemaChecker`.
+ */
+export declare function cachedSchemaChecker<T = unknown>(schema: unknown, options?: SchemaOptions): Result<SchemaChecker<T>, SchemaProblems>;
+/**
+ * This function makes a decoder of the entry `/read` from a checker. The decoder gives one error of the checker as a
+ * `DecodeError`. It stops at the first bad field, also with a checker that gives all errors. Thus the checker goes where a
+ * decoder goes, for example in the shape of `decodeFields`.
+ *
+ * When no schema of `anyOf` or `oneOf` accepts the value, the error is from the schema that read the most of the value.
+ * Schemas that refuse the same field join their expected values, for example `string or null`.
  */
 export declare function schemaDecoder<T>(checker: SchemaChecker<T>): Decoder<T>;
 /**

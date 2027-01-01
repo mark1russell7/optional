@@ -43,6 +43,9 @@ export declare function readRecord(value: unknown): Fields | undefined;
  * A date with no time is the start of that day in UTC. A time with no zone gives `undefined`, because a local time is
  * not one instant. A text that `Date.parse` reads, but that is not ISO 8601, gives `undefined`, for example
  * `Wed, 18 Nov 2026 10:30:00 GMT`. A day that its month does not have, for example `2026-02-30`, also gives `undefined`.
+ *
+ * A leap second has the second 60, and it comes only at the end of a month in UTC, for example `2016-12-31T23:59:60Z`. Its
+ * time is the first instant of the next month, because the time of JavaScript has no leap seconds.
  */
 export declare function readTime(value: unknown): number | undefined;
 /**
@@ -55,10 +58,26 @@ export declare function readTime(value: unknown): number | undefined;
  *
  * Upper case and lower case letters of the names give the same time. The name of the day is not compared with the date.
  * A year of two digits from 00 to 49 is from 2000 to 2049. A year of two digits from 50 to 99 is from 1950 to 1999. The
- * military zones other than `Z` give `undefined`, because RFC 822 gave them the wrong sign. An ISO 8601 text, a space at
- * an end and a day that its month does not have also give `undefined`.
+ * military zones other than `Z` give `undefined`, because RFC 822 gave them the wrong sign.
+ *
+ * An ISO 8601 text, a space at
+ * an end and a day that its month does not have also give `undefined`. A leap second has the same rule as in `readTime`.
+ *
+ * RFC 9110 has a different rule for the year of two digits of its RFC 850 form, and that rule needs the present time.
+ * `httpTimeReader` applies it.
  */
 export declare function readHttpTime(value: unknown): number | undefined;
+/** The options of `httpTimeReader`. */
+export interface HttpTimeOptions {
+    /** The present time, in milliseconds since 1970-01-01T00:00:00Z, for example `Date.now()`. */
+    readonly now: number;
+}
+/**
+ * This function makes a reader with the results of `readHttpTime`, but with the rule of RFC 9110 for the RFC 850 form. In
+ * that form, a year of two digits is the latest year that is not more than 50 years after `now`. For example, with a
+ * `now` in 2026, the year 70 is 2070, and the year 80 is 1980. A `now` that is not a time throws a `RangeError`.
+ */
+export declare function httpTimeReader({ now }: HttpTimeOptions): Reader<number>;
 /**
  * This function gives the items of an array that the reader `item` reads. The reader drops each item of a different
  * type. A value that is not an array gives `undefined`. `decodeArray` refuses an array with a bad item.
@@ -88,7 +107,8 @@ export type ValueKind = "undefined" | "null" | "array" | "object" | "string" | "
 export declare function kindOf(value: unknown): ValueKind;
 /**
  * The error of a decoder: the path of the first bad field, the expected value and the kind of the found value. The
- * error does not hold the value, so a message of the error does not show the data.
+ * error does not hold the value. Its path holds the keys of the data, so a message with the path shows them. Keep the
+ * path out of a message when the keys of a record are secret.
  */
 export interface DecodeError {
     /** The path of the bad field. An empty path is the root value. */
@@ -104,6 +124,8 @@ export type Decoder<T> = (value: unknown) => Result<T, DecodeError>;
 export type Decoded<D> = D extends Decoder<infer T> ? T : never;
 /** The decoders of the fields of a record, one for each key. */
 export type Shape = Readonly<Record<string, Decoder<unknown>>>;
+/** A list of errors with one error or more. A check that refuses a value always has an error. */
+export type DecodeErrors = readonly [DecodeError, ...DecodeError[]];
 /** This function makes a decoder from a reader. A value that the reader does not read gives an error with the name `expected`. */
 export declare function decoderOf<T>(reader: Reader<T>, expected: string): Decoder<T>;
 /** This decoder gives a text with no space at its two ends (`readText`). It refuses a blank text. */
@@ -211,7 +233,7 @@ export declare function decodePresentFields<S extends Shape>(shape: S, options?:
  * The check accepts the same values as `decodeFields` and gives the same record. Its first error is the error of
  * `decodeFields`.
  */
-export declare function checkFields<S extends Shape>(shape: S, options?: FieldsOptions): (value: unknown) => Result<DecodedFields<S>, readonly DecodeError[]>;
+export declare function checkFields<S extends Shape>(shape: S, options?: FieldsOptions): (value: unknown) => Result<DecodedFields<S>, DecodeErrors>;
 /** This function gives the text of a path for a message, for example `$.items[0].id`. A key that is not a name goes in brackets. */
 export declare function pathText(path: Path): string;
 /**
@@ -237,8 +259,11 @@ export declare function readStep(value: unknown, step: string): unknown;
 /**
  * This function reads the value that a JSON Pointer (RFC 6901) names in a document, for example a parsed JSON text. The
  * empty pointer gives the document. A missing value gives `undefined`, and so does a text that is not a pointer
- * (`parsePointer`). A value of `null` in the document gives `null`. This function does not throw, and it does not read a
- * field of the prototype, for example `/__proto__` or `/constructor`.
+ * (`parsePointer`). A value of `null` in the document gives `null`. This function does not read a field of the prototype, for
+ * example `/__proto__` or `/constructor`.
+ *
+ * For a value of JSON, this function does not throw. A getter of a program that throws, and a revoked `Proxy`, throw
+ * through it.
  */
 export declare function readPointer(document: unknown, pointer: unknown): unknown;
 /**
@@ -248,9 +273,10 @@ export declare function readPointer(document: unknown, pointer: unknown): unknow
 export declare function decodeError(path: Path, expected: string, value: unknown): DecodeError;
 /**
  * This function makes a decoder of a text that agrees with `pattern`. The pattern has the form of the keyword
- * `pattern` of JSON Schema: a regular expression of ECMA-262 with the flag `u`. As in JSON Schema, the pattern is not
- * anchored: use `^` and `$` to examine the full text. The decoder does not change the text. A bad pattern throws a
- * `SyntaxError` when the decoder is made, not when it decodes.
+ * `pattern` of JSON Schema: a regular expression of ECMA-262 with the flag `u`. A pattern that only the mode with no flag
+ * reads, for example `\-`, gets that mode, as in the entry `/schema`. As in JSON Schema, the pattern is not anchored: use
+ * `^` and `$` to examine the full text. The decoder does not change the text. A bad pattern throws a `SyntaxError` when
+ * the decoder is made, not when it decodes.
  */
 export declare function decodePattern(pattern: string, expected: string): Decoder<string>;
 /**
@@ -273,7 +299,7 @@ export type JsonValue = null | boolean | number | string | readonly JsonValue[] 
 export interface JsonOptions {
     /**
      * The most levels of lists and records. The default is `DEFAULT_JSON_DEPTH`. A deeper value gives an error at the
-     * first list or record below the limit. The limit also stops a value with a cycle.
+     * first list or record below the limit. The limit also stops a value with a cycle. It is an integer of 0 or more.
      */
     readonly maxDepth?: number;
 }
@@ -287,7 +313,12 @@ export declare const DEFAULT_JSON_DEPTH: number;
  * - `undefined`, a function, a symbol, a `bigint`, a hole of a list, and an object that is not a list or a plain object
  * - a list or a record below `maxDepth` levels of lists and records
  *
- * The decoder reads only own keys that are texts. It does not copy the value.
+ * The decoder reads only the indexes of a list and the own enumerable keys of a record that are texts. It does not copy
+ * the value. Two accepted values lose a part in `JSON.stringify`: it writes `-0` as `0`, and it writes a list with no
+ * field of another name.
+ *
+ * A `maxDepth` that is not an integer of 0 or more throws a `RangeError` when the decoder is made. With `NaN` or
+ * `Infinity`, a value with a cycle has no end.
  */
 export declare function jsonDecoder(options?: JsonOptions): Decoder<JsonValue>;
 /** This decoder gives a JSON value of `DEFAULT_JSON_DEPTH` levels or less (`jsonDecoder`). */

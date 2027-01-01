@@ -849,6 +849,31 @@ input[aria-invalid="true"] {
   overflow: hidden;
 }
 
+.entry {
+  margin-bottom: 12px;
+}
+
+.entry > summary {
+  padding: 0.7rem 0.8rem;
+  cursor: pointer;
+}
+
+#feed-text {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 0.85rem;
+}
+
+#feed-lines {
+  margin: 0.6rem 0 0;
+  padding-left: 1.2rem;
+  overflow-wrap: anywhere;
+}
+
+#feed-result[data-state="err"] code {
+  color: var(--error);
+}
+
 .table-scroll {
   overflow-x: auto;
 }
