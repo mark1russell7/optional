@@ -61,7 +61,7 @@
     "@mark1russell7/rigor-generators": "^0.2.14",
     "@mark1russell7/rigor-mutation": "^0.4.3",
     "@mark1russell7/rigor-testkit": "^0.3.14",
-    "@mark1russell7/ste-lint": "^0.12.0",
+    "@mark1russell7/ste-lint": "^0.14.0",
     "@mark1russell7/structures": "^0.2.0",
     "@stryker-mutator/core": "^10.2.0",
     "@stryker-mutator/vitest-runner": "^10.2.0",
