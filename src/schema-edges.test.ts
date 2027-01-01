@@ -407,3 +407,23 @@ it("gives a list of errors that is not empty, in the type too", () => {
   expectTypeOf(result.error).toEqualTypeOf<SchemaErrors>();
   expect(result.error[0].keyword).toBe("type");
 });
+
+describe("the end of the stack", () => {
+  // A getter throws the exception that each engine gives at the end of its stack. V8 and JavaScriptCore have a RangeError,
+  // and SpiderMonkey has an InternalError. The checker gives the error of `maxDepth` for both, and it hides no other one.
+  const check = checkerOf({ properties: { a: { type: "string" } } });
+  const thrown = (reason: Error): unknown => ({
+    get a(): string {
+      throw reason;
+    },
+  });
+
+  it.each([new RangeError("Maximum call stack size exceeded"), Object.assign(new Error("too much recursion"), { name: "InternalError" })])("gives the error of maxDepth for %s", (reason) => {
+    const result = check(thrown(reason));
+    expect(result.tag === "err" && result.error.map((error) => error.keyword)).toEqual(["maxDepth"]);
+  });
+
+  it.each([new RangeError("a bad value"), new Error("call stack")])("does not catch %s", (reason) => {
+    expect(() => check(thrown(reason))).toThrow(reason);
+  });
+});
