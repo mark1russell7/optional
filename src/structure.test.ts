@@ -1,105 +1,30 @@
-import { deriveSeed, random, seedOf } from "@mark1russell7/rigor-generators";
+import { random, seedOf } from "@mark1russell7/rigor-generators";
+import { assertPackage, checkClaims, checkPackage, LAWS, type AnyLaw, type LawName, type LawReport, type TypeForm } from "@mark1russell7/structures/catalog";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import packageJson from "../package.json" with { type: "json" };
 import * as api from "./index.ts";
 import * as entry from "./structure.ts";
-import type { Carrier, Draw, Semigroup } from "./structure.ts";
+import type { Carrier, Semigroup } from "./structure.ts";
 
 const { none, some } = api;
 const { NUMBER_MAX, OPTIONAL_NUMBER_MAX, OPTIONAL_NUMBERS, OPTIONAL_TEXT_JOIN, optionalMonoid, TEXT_JOIN, TYPES, WHOLE_NUMBERS } = entry;
 
-/** A structure of any level. The laws read the fields of the level by name. */
+/** A structure of any level. The wrong operations below change its fields by name. */
 type Any = any;
-
-/** One law: the draw of its values, and its check on them. */
-interface Law {
-  readonly draw: (s: Any, r: Draw) => readonly Any[];
-  readonly holds: (s: Any, values: readonly Any[]) => boolean;
-}
-
-const members =
-  (count: number) =>
-  (s: Any, r: Draw): readonly Any[] =>
-    Array.from({ length: count }, () => s.carrier.sample(r));
-const same = (s: Any, a: Any, b: Any): boolean => s.carrier.equals(a, b);
-const throughJson = (json: Any): Any => JSON.parse(JSON.stringify(json));
-
-/** The laws by name. This package cannot import `@mark1russell7/structures`, so the claims of its entry have their tests here. */
-const LAWS: Readonly<Record<string, Law>> = {
-  closed: { draw: members(2), holds: (s, [a, b]) => s.carrier.contains(s.op.apply(a, b)) },
-  associative: { draw: members(3), holds: (s, [a, b, c]) => same(s, s.op.apply(s.op.apply(a, b), c), s.op.apply(a, s.op.apply(b, c))) },
-  commutative: { draw: members(2), holds: (s, [a, b]) => same(s, s.op.apply(a, b), s.op.apply(b, a)) },
-  idempotent: { draw: members(1), holds: (s, [a]) => same(s, s.op.apply(a, a), a) },
-  leftIdentity: { draw: members(1), holds: (s, [a]) => same(s, s.op.apply(s.identity.value, a), a) },
-  rightIdentity: { draw: members(1), holds: (s, [a]) => same(s, s.op.apply(a, s.identity.value), a) },
-  mapIdentity: { draw: members(1), holds: (s, [c]) => same(s, s.map.apply(c, (a: Any) => a), c) },
-  mapComposition: {
-    draw: (s, r) => [s.carrier.sample(r), r.pick(s.functions), r.pick(s.functions)],
-    holds: (s, [c, f, g]) => same(s, s.map.apply(s.map.apply(c, f.apply), g.apply), s.map.apply(c, (a: Any) => g.apply(f.apply(a)))),
-  },
-  unitLeft: {
-    draw: (s, r) => [s.element.sample(r), r.pick(s.arrows)],
-    holds: (s, [a, k]) => same(s, s.flatMap.apply(s.of.apply(a), k.apply), k.apply(a)),
-  },
-  unitRight: { draw: members(1), holds: (s, [c]) => same(s, s.flatMap.apply(c, s.of.apply), c) },
-  flatMapAssociative: {
-    draw: (s, r) => [s.carrier.sample(r), r.pick(s.arrows), r.pick(s.arrows)],
-    holds: (s, [c, k, h]) => {
-      const bind = s.flatMap.apply;
-      return same(s, bind(bind(c, k.apply), h.apply), bind(c, (a: Any) => bind(k.apply(a), h.apply)));
-    },
-  },
-  mapAgrees: {
-    draw: (s, r) => [s.carrier.sample(r), r.pick(s.functions)],
-    holds: (s, [c, f]) => same(s, s.map.apply(c, f.apply), s.flatMap.apply(c, (a: Any) => s.of.apply(f.apply(a)))),
-  },
-  encodesToJson: {
-    draw: members(1),
-    holds: (s, [a]) => {
-      const json = s.encode.apply(a);
-      expect(throughJson(json)).toStrictEqual(json);
-      return true;
-    },
-  },
-  decodesBack: {
-    draw: members(1),
-    holds: (s, [a]) => {
-      const back = s.decode.apply(throughJson(s.encode.apply(a)));
-      return back.tag === "ok" && same(s, back.value, a);
-    },
-  },
-  refusesForeign: { draw: (s, r) => [r.pick(s.foreign)], holds: (s, [x]) => s.decode.apply(x).tag === "err" },
-  mapClosed: { draw: members(1), holds: (s, [a]) => s.target.carrier.contains(s.map.apply(a)) },
-  keepsOperations: {
-    draw: members(2),
-    holds: (s, [a, b]) => same(s.target, s.map.apply(s.source.op.apply(a, b)), s.target.op.apply(s.map.apply(a), s.map.apply(b))),
-  },
-  keepsIdentities: { draw: () => [], holds: (s) => same(s.target, s.map.apply(s.source.identity.value), s.target.identity.value) },
-  injective: {
-    draw: members(1),
-    holds: (s, [a]) => {
-      const back = s.back.apply(s.map.apply(a));
-      return back !== undefined && same(s, back, a);
-    },
-  },
-};
-
-const lawOf = (name: string): Law => {
-  const law = LAWS[name];
-  if (law === undefined) throw new Error(`no test of the law ${name}`);
-  return law;
-};
 
 const RUNS = 300;
 
 const seeds = fc.integer({ min: 0, max: 2 ** 31 - 1 });
 
-/** This function tests a law on seeded random values. The seed of the run comes from the names of the structure and of the law. */
-const failsOn = async (s: Any, name: string): Promise<boolean> => {
-  const law = lawOf(name);
-  const property = fc.property(seeds, (seed) => law.holds(s, law.draw(s, random(seed))));
-  const run = await fc.check(property, { seed: deriveSeed(seedOf("optional/structure"), `${s.name}/${name}`) | 0, numRuns: RUNS });
-  return run.failed;
+/** The options of each law test. The runner makes the seed of a law from this seed, the name of the structure and the name of the law. */
+const OPTIONS = { seed: seedOf("optional/structure"), samples: RUNS };
+
+/** This function gives the report of one claim of a structure. The parts of the structure have their own reports. */
+const reportOf = (s: Any, law: string): LawReport => {
+  const report = checkClaims(s, OPTIONS).find((entry) => entry.path === s.name && entry.law === law);
+  if (report === undefined) throw new Error(`no report of the law ${law}`);
+  return report;
 };
 
 /** This function gives two different members of a domain. */
@@ -152,11 +77,13 @@ const parts: readonly Any[] = [
 const claims = parts.flatMap((s) => Object.keys(s.claims).map((law) => ({ structure: s.name as string, level: s.level as string, law, s })));
 
 describe("the claims of the entry", () => {
-  it.each(claims)("$structure ($level): $law holds, and it fails for a wrong operation", async ({ s, law }) => {
-    expect(await failsOn(s, law)).toBe(false);
+  it.each(claims)("$structure ($level): $law holds, and it fails for a wrong operation", ({ s, law }) => {
+    const report = reportOf(s, law);
+    expect(report.failure).toBeNull();
+    expect(report.cases).toBeGreaterThan(0);
     const fault = FAULTS[law];
     if (fault === undefined) throw new Error(`no wrong operation for the law ${law}`);
-    expect(await failsOn(fault(s), law)).toBe(true);
+    expect(reportOf(fault(s), law).failure).not.toBeNull();
   });
 
   it("each wrong operation has a claim that it breaks", () => {
@@ -173,9 +100,31 @@ describe("the claims of the entry", () => {
       "texts → optional texts: keepsIdentities",
     ]);
     for (const { s, law, arguments: values } of refuted) {
-      expect(lawOf(law).holds(s, values)).toBe(false);
+      const { arity, check }: AnyLaw = LAWS[law as LawName];
+      expect(values).toHaveLength(arity);
+      // The runner reads a throw as a failed law. This direct call lets a throw fail the test.
+      expect(check(s as never, values as never)).toBe(false);
       expect(s.claims).not.toHaveProperty(law);
     }
+  });
+});
+
+describe("the form of a type library", () => {
+  // The compiler checks the form too: each entry of the list is a `TypeForm`.
+  const types: readonly TypeForm<Any>[] = TYPES;
+  const manifest = { name: packageJson.name, exports: packageJson.exports };
+
+  it("the check of the package finds no problem", () => {
+    const report = checkPackage(manifest, entry, OPTIONS);
+    expect(() => assertPackage(report)).not.toThrow();
+    expect(new Set(report.reports.map(({ path }) => path.split("/")[0]))).toEqual(
+      new Set(types.flatMap((type) => [type.name, ...[...type.codecs, ...type.structures, ...type.maps].map((part) => part.name)])),
+    );
+  });
+
+  it.each(types.map((type, at) => ({ name: type.name, at })))("the check finds a wrong operation in $name", ({ at }) => {
+    const wrong = types.map((type, i) => (i === at ? { ...type, structures: type.structures.map((s: Any) => change(s, s.op === undefined ? "map" : "op", () => LOST)) } : type));
+    expect(checkPackage(manifest, { TYPES: wrong }, OPTIONS).problems).toContainEqual(expect.stringMatching(/ fails \(seed /));
   });
 });
 

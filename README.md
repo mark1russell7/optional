@@ -74,7 +74,7 @@ A validation has its own name, because it is not a monad. In a monad, the join o
 
 ## Structures
 
-The entry `@mark1russell7/optional/structure` gives the types of this package as data: domains, JSON codecs, structures and maps. Each part has its laws in the field `claims`, and the tests check each claim on random values. The entry has the [form of a type library](https://github.com/mark1russell7/algebra/blob/main/docs/TYPE-LIBRARIES.md), and it has no dependency.
+The entry `@mark1russell7/optional/structure` gives the types of this package as data: domains, JSON codecs, structures and maps. Each part has its laws in the field `claims`, and the tests check each claim on random values with `checkClaims` of [`@mark1russell7/structures`](https://www.npmjs.com/package/@mark1russell7/structures). The entry has the [form of a type library](https://github.com/mark1russell7/algebra/blob/main/docs/TYPE-LIBRARIES.md), and it has no dependency.
 
 | Type | Structures |
 |---|---|
