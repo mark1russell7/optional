@@ -5,6 +5,7 @@
  */
 
 import { err, ok, type Result } from "./index.js";
+import { counted, regexOf } from "./internal.js";
 
 /** A record: an object that is not an array and not `null`, with values of an unknown type. */
 export type Fields = Readonly<Record<string, unknown>>;
@@ -84,6 +85,9 @@ function daysIn(year: number, month: number): number {
  * A date with no time is the start of that day in UTC. A time with no zone gives `undefined`, because a local time is
  * not one instant. A text that `Date.parse` reads, but that is not ISO 8601, gives `undefined`, for example
  * `Wed, 18 Nov 2026 10:30:00 GMT`. A day that its month does not have, for example `2026-02-30`, also gives `undefined`.
+ *
+ * A leap second has the second 60, and it comes only at the end of a month in UTC, for example `2016-12-31T23:59:60Z`. Its
+ * time is the first instant of the next month, because the time of JavaScript has no leap seconds.
  */
 export function readTime(value: unknown): number | undefined {
   if (typeof value !== "string") return undefined;
@@ -101,14 +105,21 @@ export function readTime(value: unknown): number | undefined {
 }
 
 // This function gives the instant of a time of the calendar at the offset `offset`, in minutes east of UTC. A field out
-// of its range, for example the day 31 of a month of 30 days, gives `undefined`.
+// of its range, for example the day 31 of a month of 30 days, gives `undefined`. The second 60 is a leap second.
 function instantOf(year: number, month: number, day: number, hour: number, minute: number, second: number, milliseconds: number, offset: number): number | undefined {
-  if (month < 1 || month > 12 || day < 1 || day > daysIn(year, month) || hour > 23 || minute > 59 || second > 59) return undefined;
+  if (month < 1 || month > 12 || day < 1 || day > daysIn(year, month) || hour > 23 || minute > 59 || second > 60) return undefined;
   // `Date.UTC` adds 1900 to a year below 100, so the year goes in with `setUTCFullYear`.
   const date = new Date(0);
   date.setUTCFullYear(year, month - 1, day);
-  date.setUTCHours(hour, minute, second, milliseconds);
-  return date.getTime() - offset * 60_000;
+  // With the second 60, the date is the start of the next minute.
+  date.setUTCHours(hour, minute, second, second === 60 ? 0 : milliseconds);
+  const time = date.getTime() - offset * 60_000;
+  return second === 60 && !isStartOfMonth(time) ? undefined : time;
+}
+
+function isStartOfMonth(time: number): boolean {
+  const date = new Date(time);
+  return date.getUTCDate() === 1 && time % 86_400_000 === 0;
 }
 
 // The three-letter names of the months and of the days. The names of the days start at Monday.
@@ -146,9 +157,35 @@ const monthOf = (name: string): number => MONTHS.indexOf(name.toLowerCase()) + 1
  * Upper case and lower case letters of the names give the same time. The name of the day is not compared with the date.
  * A year of two digits from 00 to 49 is from 2000 to 2049. A year of two digits from 50 to 99 is from 1950 to 1999. The
  * military zones other than `Z` give `undefined`, because RFC 822 gave them the wrong sign. An ISO 8601 text, a space at
- * an end and a day that its month does not have also give `undefined`.
+ * an end and a day that its month does not have also give `undefined`. A leap second has the same rule as in `readTime`.
+ *
+ * RFC 9110 has a different rule for the year of two digits of its RFC 850 form, and that rule needs the present time.
+ * `httpTimeReader` applies it.
  */
 export function readHttpTime(value: unknown): number | undefined {
+  return httpTimeOfText(value, undefined);
+}
+
+/** The options of `httpTimeReader`. */
+export interface HttpTimeOptions {
+  /** The present time, in milliseconds since 1970-01-01T00:00:00Z, for example `Date.now()`. */
+  readonly now: number;
+}
+
+/**
+ * This function makes a reader with the results of `readHttpTime`, but with the rule of RFC 9110 for the RFC 850 form. In
+ * that form, a year of two digits is the latest year that is not more than 50 years after `now`. For example, with a
+ * `now` in 2026, the year 70 is 2070, and the year 80 is 1980. A `now` that is not a time throws a `RangeError`.
+ */
+export function httpTimeReader({ now }: HttpTimeOptions): Reader<number> {
+  const last = new Date(now);
+  last.setUTCFullYear(last.getUTCFullYear() + 50);
+  if (Number.isNaN(last.getTime())) throw new RangeError("the option now is a time in milliseconds");
+  return (value) => httpTimeOfText(value, last);
+}
+
+// This function reads the forms of `readHttpTime`. With `last`, the RFC 850 form has no time after `last`.
+function httpTimeOfText(value: unknown, last: Date | undefined): number | undefined {
   if (typeof value !== "string") return undefined;
   const mail = MAIL_TIME.exec(value);
   if (mail !== null) {
@@ -159,7 +196,11 @@ export function readHttpTime(value: unknown): number | undefined {
   const old = RFC_850_TIME.exec(value);
   if (old !== null) {
     const [, day = "", month = "", year = "", hour = "", minute = "", second = ""] = old;
-    return instantOf(fullYear(year), monthOf(month), Number(day), Number(hour), Number(minute), Number(second), 0, 0);
+    const timeIn = (full: number): number | undefined => instantOf(full, monthOf(month), Number(day), Number(hour), Number(minute), Number(second), 0, 0);
+    if (last === undefined) return timeIn(fullYear(year));
+    // The latest year with these two digits, then the year of the century before it. The day 29 of February is not in each of them.
+    const latest = last.getUTCFullYear() - ((last.getUTCFullYear() - Number(year)) % 100);
+    return [latest, latest - 100].map(timeIn).find((time) => time !== undefined && time <= last.getTime());
   }
   const asctime = ASCTIME.exec(value);
   if (asctime === null) return undefined;
@@ -247,7 +288,8 @@ export function kindOf(value: unknown): ValueKind {
 
 /**
  * The error of a decoder: the path of the first bad field, the expected value and the kind of the found value. The
- * error does not hold the value, so a message of the error does not show the data.
+ * error does not hold the value. Its path holds the keys of the data, so a message with the path shows them. Keep the
+ * path out of a message when the keys of a record are secret.
  */
 export interface DecodeError {
   /** The path of the bad field. An empty path is the root value. */
@@ -267,6 +309,9 @@ export type Decoded<D> = D extends Decoder<infer T> ? T : never;
 /** The decoders of the fields of a record, one for each key. */
 export type Shape = Readonly<Record<string, Decoder<unknown>>>;
 
+/** A list of errors with one error or more. A check that refuses a value always has an error. */
+export type DecodeErrors = readonly [DecodeError, ...DecodeError[]];
+
 /** This function makes a decoder from a reader. A value that the reader does not read gives an error with the name `expected`. */
 export function decoderOf<T>(reader: Reader<T>, expected: string): Decoder<T> {
   return (value) => {
@@ -276,13 +321,19 @@ export function decoderOf<T>(reader: Reader<T>, expected: string): Decoder<T> {
 }
 
 /** This decoder gives a text with no space at its two ends (`readText`). It refuses a blank text. */
-export const decodeText: Decoder<string> = decoderOf(readText, "text");
+export const decodeText: Decoder<string> = (value) => {
+  const text = readText(value);
+  return text === undefined ? err(decodeError([], typeof value === "string" ? "a text that is not empty" : "text", value)) : ok(text);
+};
 
 /** This decoder gives a string with no change (`readString`), also an empty string and the spaces at its two ends. */
 export const decodeString: Decoder<string> = decoderOf(readString, "string");
 
 /** This decoder gives a finite number (`readNumber`). */
-export const decodeNumber: Decoder<number> = decoderOf(readNumber, "number");
+export const decodeNumber: Decoder<number> = (value) => {
+  const number = readNumber(value);
+  return number === undefined ? err(decodeError([], typeof value === "number" ? "a finite number" : "number", value)) : ok(number);
+};
 
 /** The range of `decodeInteger`. With no field, each safe integer is in the range. */
 export interface IntegerRange {
@@ -329,7 +380,8 @@ export function decodeNumberIn(range: NumberRange): Decoder<number> {
   if (low !== undefined && high !== undefined && (low > high || (low === high && (above !== undefined || below !== undefined)))) throw new RangeError("no number is in the range");
   const isIn = (value: number): boolean => (least === undefined || value >= least) && (most === undefined || value <= most) && (above === undefined || value > above) && (below === undefined || value < below);
   const words = rangeWords(range);
-  return decoderOf((value) => (typeof value === "number" && Number.isFinite(value) && isIn(value) ? value : undefined), words === "" ? "number" : `a number${words}`);
+  if (words === "") return decodeNumber;
+  return decoderOf((value) => (typeof value === "number" && Number.isFinite(value) && isIn(value) ? value : undefined), `a number${words}`);
 }
 
 // This function gives the words of a range after the name of the value, for example ` of 0 or more`. No limit gives no words.
@@ -400,7 +452,7 @@ export interface FieldsOptions {
 export type DecodedFields<S extends Shape> = { readonly [K in keyof S]: Decoded<S[K]> };
 
 // This function makes the one reader of `decodeFields` and `checkFields`. It stops when it has `most` errors.
-function fieldsReader<S extends Shape>(shape: S, options: FieldsOptions, most: number): (value: unknown) => Result<DecodedFields<S>, readonly DecodeError[]> {
+function fieldsReader<S extends Shape>(shape: S, options: FieldsOptions, most: number): (value: unknown) => Result<DecodedFields<S>, DecodeErrors> {
   const entries = Object.entries(shape);
   const keys = new Set(Object.keys(shape));
   const refuse = options.unknown === "refuse";
@@ -412,15 +464,17 @@ function fieldsReader<S extends Shape>(shape: S, options: FieldsOptions, most: n
     for (const [key, decoder] of entries) {
       const result = decoder(fieldOf(value, key));
       if (result.tag === "ok") fields.push([key, result.value]);
-      else if (errors.push(below(key, result.error)) >= most) return err(errors);
+      else if (errors.push(below(key, result.error)) >= most) break;
     }
-    if (refuse) {
+    if (refuse && errors.length < most) {
       for (const key of Object.keys(value)) {
-        if (!keys.has(key) && errors.push({ path: [key], expected, found: kindOf(fieldOf(value, key)) }) >= most) return err(errors);
+        if (!keys.has(key) && errors.push({ path: [key], expected, found: kindOf(fieldOf(value, key)) }) >= most) break;
       }
     }
+    const [first, ...others] = errors;
+    if (first !== undefined) return err([first, ...others]);
     // `Object.fromEntries` makes an own field also for the key `__proto__`.
-    return errors.length > 0 ? err(errors) : ok(Object.fromEntries(fields) as DecodedFields<S>);
+    return ok(Object.fromEntries(fields) as DecodedFields<S>);
   };
 }
 
@@ -437,7 +491,7 @@ export function decodeFields<S extends Shape>(shape: S, options: FieldsOptions =
   const read = fieldsReader(shape, options, 1);
   return (value) => {
     const result = read(value);
-    return result.tag === "ok" ? result : err(result.error[0] as DecodeError);
+    return result.tag === "ok" ? result : err(result.error[0]);
   };
 }
 
@@ -481,7 +535,7 @@ export function decodePresentFields<S extends Shape>(shape: S, options: FieldsOp
  * The check accepts the same values as `decodeFields` and gives the same record. Its first error is the error of
  * `decodeFields`.
  */
-export function checkFields<S extends Shape>(shape: S, options: FieldsOptions = {}): (value: unknown) => Result<DecodedFields<S>, readonly DecodeError[]> {
+export function checkFields<S extends Shape>(shape: S, options: FieldsOptions = {}): (value: unknown) => Result<DecodedFields<S>, DecodeErrors> {
   return fieldsReader(shape, options, Infinity);
 }
 
@@ -534,8 +588,11 @@ export function readStep(value: unknown, step: string): unknown {
 /**
  * This function reads the value that a JSON Pointer (RFC 6901) names in a document, for example a parsed JSON text. The
  * empty pointer gives the document. A missing value gives `undefined`, and so does a text that is not a pointer
- * (`parsePointer`). A value of `null` in the document gives `null`. This function does not throw, and it does not read a
- * field of the prototype, for example `/__proto__` or `/constructor`.
+ * (`parsePointer`). A value of `null` in the document gives `null`. This function does not read a field of the prototype, for
+ * example `/__proto__` or `/constructor`.
+ *
+ * For a value of JSON, this function does not throw. A getter of a program that throws, and a revoked `Proxy`, throw
+ * through it.
  */
 export function readPointer(document: unknown, pointer: unknown): unknown {
   const steps = parsePointer(pointer);
@@ -558,12 +615,13 @@ export function decodeError(path: Path, expected: string, value: unknown): Decod
 
 /**
  * This function makes a decoder of a text that agrees with `pattern`. The pattern has the form of the keyword
- * `pattern` of JSON Schema: a regular expression of ECMA-262 with the flag `u`. As in JSON Schema, the pattern is not
- * anchored: use `^` and `$` to examine the full text. The decoder does not change the text. A bad pattern throws a
- * `SyntaxError` when the decoder is made, not when it decodes.
+ * `pattern` of JSON Schema: a regular expression of ECMA-262 with the flag `u`. A pattern that only the mode with no flag
+ * reads, for example `\-`, gets that mode, as in the entry `/schema`. As in JSON Schema, the pattern is not anchored: use
+ * `^` and `$` to examine the full text. The decoder does not change the text. A bad pattern throws a `SyntaxError` when
+ * the decoder is made, not when it decodes.
  */
 export function decodePattern(pattern: string, expected: string): Decoder<string> {
-  const test = new RegExp(pattern, "u");
+  const test = regexOf(pattern);
   return (value) => (typeof value === "string" && test.test(value) ? ok(value) : err(decodeError([], expected, value)));
 }
 
@@ -590,7 +648,7 @@ export function decodeUniqueList<T>(item: Decoder<T>, expected: string, keyOf: (
     const seen = new Set<string | number>();
     for (const [index, entry] of items.value.entries()) {
       const key = keyOf(entry);
-      if (seen.has(key)) return err(decodeError([index], "an item that the list has one time", entry));
+      if (seen.has(key)) return err(decodeError([index], "an item that the list has one time", (value as readonly unknown[])[index]));
       seen.add(key);
     }
     return items;
@@ -604,7 +662,7 @@ export type JsonValue = null | boolean | number | string | readonly JsonValue[] 
 export interface JsonOptions {
   /**
    * The most levels of lists and records. The default is `DEFAULT_JSON_DEPTH`. A deeper value gives an error at the
-   * first list or record below the limit. The limit also stops a value with a cycle.
+   * first list or record below the limit. The limit also stops a value with a cycle. It is an integer of 0 or more.
    */
   readonly maxDepth?: number;
 }
@@ -612,23 +670,39 @@ export interface JsonOptions {
 /** The default limit of the levels of lists and records of `jsonDecoder`: 64. */
 export const DEFAULT_JSON_DEPTH: number = 64;
 
-// This function finds the first node of a value that is not a JSON value. `path` is the path of `value`, and `depth` is
-// the count of the lists and the records around it. The function changes `path` only during its own call.
-function jsonProblem(value: unknown, path: (string | number)[], depth: number, maxDepth: number): DecodeError | undefined {
+// The state of one call of a JSON decoder. A value that a program made can hold one record at many places. `visits` is the
+// count of the lists and the records that the walk entered. After `VISITS_WITH_NO_LIST`, `passed` keeps each one that has
+// no problem, with its depth. At the same depth or a smaller depth, it then has no problem again.
+interface JsonWalk {
+  readonly maxDepth: number;
+  readonly path: (string | number)[];
+  visits: number;
+  passed: Map<object, number> | undefined;
+}
+
+// A value with fewer lists and records needs no list of the passed ones, so its check stays fast.
+const VISITS_WITH_NO_LIST = 1000;
+
+// This function finds the first node of a value that is not a JSON value. The path of the walk is the path of `value`, and
+// `depth` is the count of the lists and the records around it. The function changes the path only during its own call.
+function jsonProblem(value: unknown, walk: JsonWalk, depth: number): DecodeError | undefined {
+  const { path, maxDepth } = walk;
   if (value === null || typeof value === "boolean") return undefined;
   if (typeof value === "string") return value.isWellFormed() ? undefined : decodeError([...path], "a text with no lone surrogate", value);
   if (typeof value === "number") return Number.isFinite(value) ? undefined : decodeError([...path], "a finite number", value);
   if (!Array.isArray(value) && !isPlainObject(value)) return decodeError([...path], "a JSON value", value);
-  if (depth >= maxDepth) return decodeError([...path], `${maxDepth} levels or less of lists and records`, value);
+  if (depth >= maxDepth) return decodeError([...path], `${counted(maxDepth, "level")} or less of lists and records`, value);
+  if (++walk.visits > VISITS_WITH_NO_LIST && (walk.passed?.get(value) ?? -1) >= depth) return undefined;
   // A list gives each index, also the index of a hole. A record gives its own keys. The cast reads the two in the same way.
   const fields = value as Readonly<Record<string | number, unknown>>;
   const keys: readonly (string | number)[] = Array.isArray(value) ? Array.from(value.keys()) : Object.keys(fields);
   for (const key of keys) {
     path.push(key);
-    const bad = typeof key === "string" && !key.isWellFormed() ? decodeError([...path], "a key with no lone surrogate", key) : jsonProblem(fields[key], path, depth + 1, maxDepth);
+    const bad = typeof key === "string" && !key.isWellFormed() ? decodeError([...path], "a key with no lone surrogate", key) : jsonProblem(fields[key], walk, depth + 1);
     path.pop();
     if (bad !== undefined) return bad;
   }
+  if (walk.visits > VISITS_WITH_NO_LIST) (walk.passed ??= new Map()).set(value, depth);
   return undefined;
 }
 
@@ -640,12 +714,18 @@ function jsonProblem(value: unknown, path: (string | number)[], depth: number, m
  * - `undefined`, a function, a symbol, a `bigint`, a hole of a list, and an object that is not a list or a plain object
  * - a list or a record below `maxDepth` levels of lists and records
  *
- * The decoder reads only own keys that are texts. It does not copy the value.
+ * The decoder reads only the indexes of a list and the own enumerable keys of a record that are texts. It does not copy
+ * the value. Two accepted values lose a part in `JSON.stringify`: it writes `-0` as `0`, and it writes a list with no
+ * field of another name.
+ *
+ * A `maxDepth` that is not an integer of 0 or more throws a `RangeError` when the decoder is made. With `NaN` or
+ * `Infinity`, a value with a cycle has no end.
  */
 export function jsonDecoder(options: JsonOptions = {}): Decoder<JsonValue> {
   const maxDepth = options.maxDepth ?? DEFAULT_JSON_DEPTH;
+  if (!Number.isInteger(maxDepth) || maxDepth < 0) throw new RangeError("the option maxDepth is an integer of 0 or more");
   return (value) => {
-    const bad = jsonProblem(value, [], 0, maxDepth);
+    const bad = jsonProblem(value, { maxDepth, path: [], visits: 0, passed: undefined }, 0);
     return bad === undefined ? ok(value as JsonValue) : err(bad);
   };
 }

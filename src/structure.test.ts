@@ -139,7 +139,7 @@ describe("the domains", () => {
         expect(domain.equals(a, a)).toBe(true);
         expect(domain.equals(a, b)).toBe(domain.show(a) === domain.show(b));
       }),
-      { seed: 7, numRuns: RUNS },
+      { seed: seedOf("optional/structure/codec") | 0, numRuns: RUNS },
     );
   });
 

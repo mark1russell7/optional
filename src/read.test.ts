@@ -1,3 +1,4 @@
+import { seedOf } from "@mark1russell7/rigor-generators";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { err, ok } from "./index.ts";
@@ -35,6 +36,8 @@ import {
   type Reader,
   type ValueKind,
 } from "./read.ts";
+
+fc.configureGlobal({ ...fc.readConfigureGlobal(), seed: seedOf("optional/read") | 0 });
 
 // One arbitrary for each kind of a value of a parsed text, and two more kinds.
 const KINDS: Readonly<Record<ValueKind, fc.Arbitrary<unknown>>> = {

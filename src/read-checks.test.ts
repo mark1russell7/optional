@@ -1,3 +1,4 @@
+import { seedOf } from "@mark1russell7/rigor-generators";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { err, ok } from "./index.ts";
@@ -21,7 +22,7 @@ import {
 } from "./read.ts";
 
 // The property tests use one fixed seed, so that a failure in CI repeats on each run.
-const SEED = 0x0d109;
+const SEED = seedOf("optional/read-checks") | 0;
 
 const failure = (path: DecodeError["path"], expected: string, found: DecodeError["found"]): ReturnType<typeof err<DecodeError>> => err({ path, expected, found });
 
@@ -242,7 +243,7 @@ describe("decodeJson", () => {
   it("applies the option maxDepth", () => {
     const flat = jsonDecoder({ maxDepth: 1 });
     expect(flat([1, "a", null])).toEqual(ok([1, "a", null]));
-    expect(flat({ a: [] })).toEqual(failure(["a"], "1 levels or less of lists and records", "array"));
+    expect(flat({ a: [] })).toEqual(failure(["a"], "1 level or less of lists and records", "array"));
     expect(jsonDecoder({ maxDepth: 0 })([])).toEqual(failure([], "0 levels or less of lists and records", "array"));
     expect(jsonDecoder({ maxDepth: 0 })("a")).toEqual(ok("a"));
   });
