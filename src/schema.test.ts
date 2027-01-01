@@ -192,7 +192,7 @@ describe("one schema record in two places", () => {
   it("has a problem for a loop that only its second place makes", () => {
     const shared = { allOf: [{ $ref: "#/$defs/s" }] };
     const schema = { $defs: { a: { $id: "https://example.com/a", $defs: { s: true, t: shared } }, b: { $id: "https://example.com/b", $defs: { s: shared } } } };
-    expect(problemsOf(schema)).toMatchObject([{ pointer: "/$defs/b/$defs/s", keyword: "$ref" }]);
+    expect(problemsOf(schema)).toMatchObject([{ pointer: "/$defs/b/$defs/s/allOf/0/$ref", keyword: "$ref" }]);
   });
 
   it("is a target of a reference in each resource", () => {

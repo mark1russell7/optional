@@ -125,9 +125,9 @@ describe("the limit of steps", () => {
   });
 
   it.each([
-    ["the values of enum", { enum: Array.from({ length: 20_000 }, (_, index) => index) }, -1],
-    ["the names of required", { required: Array.from({ length: 20_000 }, () => "a") }, { a: 1 }],
-    ["the names of dependentRequired", { dependentRequired: { a: Array.from({ length: 20_000 }, () => "a") } }, { a: 1 }],
+    ["the lists and the records of enum", { enum: Array.from({ length: 2_000 }, (_, index) => [index]) }, [-1]],
+    ["the names of required", { required: Array.from({ length: 20_000 }, (_, index) => `k${index}`) }, { a: 1 }],
+    ["the names of dependentRequired", { dependentRequired: { a: Array.from({ length: 20_000 }, (_, index) => `k${index}`) } }, { a: 1 }],
     ["the fields of a record", {}, Object.fromEntries(Array.from({ length: 20_000 }, (_, index) => [`k${index}`, 1]))],
     ["the characters that a pattern reads", { pattern: "a" }, "b".repeat(20_000)],
     ["the characters of minLength", { minLength: 15_000 }, "b".repeat(20_000)],
