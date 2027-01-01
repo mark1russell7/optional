@@ -467,7 +467,8 @@ export function parsePointer(pointer) {
  * writes an index as its digits. An empty path gives the empty pointer. `parsePointer` reads the text back to the keys.
  */
 export function formatPointer(path) {
-    return path.map((step) => `/${String(step).replace(/[~/]/g, (character) => (character === "~" ? "~0" : "~1"))}`).join("");
+    // Each error of a checker makes two pointers. Two calls with fixed texts take less time than one pattern with a function.
+    return path.map((step) => `/${String(step).replaceAll("~", "~0").replaceAll("/", "~1")}`).join("");
 }
 /**
  * This function reads one step of a JSON Pointer from a value. A record gives its own field with that key. An array gives

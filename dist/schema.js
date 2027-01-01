@@ -1357,6 +1357,7 @@ function acceptsChoice(plan, test, value, at, from, run, errors, local) {
 // The keywords `anyOf` and `oneOf`. The errors of the schemas show only when no schema accepts the value. Thus the first
 // pass only counts the schemas that accept the value, and the second pass collects the errors. A check with annotations has
 // one pass. A keyword in the second pass of a keyword above it has one pass too, so each schema runs two times at most.
+// The last schema collects its errors in the first pass: when it accepts the value, it gives no error, so no work is lost.
 //
 // The errors wait in a list of their own, which counts for the limit of errors. A schema after a full list gives only a yes
 // or a no.
@@ -1364,10 +1365,20 @@ function acceptsOneOf(nodes, word, value, at, from, run, errors, local) {
     const branch = [];
     const loops = run.loops;
     const collects = run.collects;
+    // The errors of the last schema, when they come in the first pass.
+    let ending;
     let count = 0;
     for (let pass = errors === undefined || local !== undefined || collects ? 2 : 1; pass <= 2 && count === 0; pass++) {
         run.collects = collects || pass === 2;
-        for (let index = 0; index < nodes.length; index++) {
+        for (let index = 0; index < nodes.length - (ending === undefined ? 0 : 1); index++) {
+            if (pass === 1 && count === 0 && index === nodes.length - 1 && !isFull(run, errors)) {
+                ending = [];
+                if (accepts(nodes[index], value, at, stepOf(from, word, index), run, ending, undefined))
+                    count++;
+                // The errors before them come in the second pass, so these errors do not count until then.
+                run.held = run.picks ? 0 : run.held - ending.length;
+                break;
+            }
             const list = pass === 1 || isFull(run, errors) ? undefined : branch;
             const accepted = accepts(nodes[index], value, at, list === undefined ? undefined : stepOf(from, word, index), run, list, local);
             // With the mode `picks`, each schema gives its first error, and `endOneOf` selects one of them.
@@ -1382,6 +1393,11 @@ function acceptsOneOf(nodes, word, value, at, from, run, errors, local) {
         }
     }
     run.collects = collects;
+    for (let index = 0; count === 0 && ending !== undefined && index < ending.length && !isFull(run, errors); index++) {
+        branch.push(ending[index]);
+        if (!run.picks)
+            run.held++;
+    }
     if (word === "oneOf" && count === 1 && run.loops !== loops) {
         if (!run.picks)
             run.held -= branch.length;

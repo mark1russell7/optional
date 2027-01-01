@@ -573,7 +573,8 @@ export function parsePointer(pointer: unknown): readonly string[] | undefined {
  * writes an index as its digits. An empty path gives the empty pointer. `parsePointer` reads the text back to the keys.
  */
 export function formatPointer(path: Path): string {
-  return path.map((step) => `/${String(step).replace(/[~/]/g, (character) => (character === "~" ? "~0" : "~1"))}`).join("");
+  // Each error of a checker makes two pointers. Two calls with fixed texts take less time than one pattern with a function.
+  return path.map((step) => `/${String(step).replaceAll("~", "~0").replaceAll("/", "~1")}`).join("");
 }
 
 /**

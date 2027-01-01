@@ -418,6 +418,53 @@ it("gives a list of errors that is not empty, in the type too", () => {
   expect(result.error[0].keyword).toBe("type");
 });
 
+describe("the work and the order of the errors of anyOf and oneOf", () => {
+  // A value that counts each read of its field `a`.
+  const counter = (): { readonly value: unknown; readonly reads: () => number } => {
+    let reads = 0;
+    return {
+      value: {
+        get a(): string {
+          reads++;
+          return "x";
+        },
+      },
+      reads: () => reads,
+    };
+  };
+
+  it.each(["anyOf", "oneOf"])("reads a bad value one time for the last schema of %s, and two times for each other schema", (word) => {
+    const bad = { properties: { a: { type: "number" } } };
+    const readsOf = (schemas: readonly unknown[]): number => {
+      const { value, reads } = counter();
+      expect(checkerOf({ [word]: schemas })(value).tag).toBe("err");
+      return reads();
+    };
+    expect(readsOf([bad])).toBe(1);
+    expect(readsOf([{ type: "string" }, bad])).toBe(1);
+    expect(readsOf([bad, bad, bad])).toBe(5);
+  });
+
+  it("gives the errors of each schema in the order of the schemas, and then its own error, for each limit", () => {
+    const leaf = fc.constantFrom<unknown>({ type: "string" }, false, { type: "array", items: { type: "string" } }, { items: { minimum: 9 } }, { maxItems: 1, items: false });
+    const word = fc.constantFrom("anyOf", "oneOf");
+    const union = (part: fc.Arbitrary<unknown>): fc.Arbitrary<Readonly<Record<string, readonly unknown[]>>> => fc.tuple(word, fc.array(part, { minLength: 1, maxLength: 3 })).map(([name, parts]) => ({ [name]: parts }));
+    fc.assert(
+      fc.property(union(fc.oneof(leaf, union(leaf))), fc.integer({ min: 1, max: 12 }), (schema, maxErrors) => {
+        const value = [1, 2, 3];
+        const [[name, parts]] = Object.entries(schema) as [[string, readonly unknown[]]];
+        const each = parts.flatMap((part, index) =>
+          errorsOf(part, value).map((error) => `/${name}/${index}${part === false ? "" : error.schemaPointer} ${error.pointer}`),
+        );
+        const all = [...each, `/${name} `];
+        const given = errorsOf(schema, value, { maxErrors }).map((error) => `${error.schemaPointer} ${error.pointer}`);
+        expect(given.slice(0, maxErrors)).toEqual(all.slice(0, maxErrors));
+        expect(given.length).toBe(Math.min(all.length, maxErrors + 1));
+      }),
+    );
+  });
+});
+
 describe("the end of the stack", () => {
   // A getter throws the exception that each engine gives at the end of its stack. V8 and JavaScriptCore have a RangeError,
   // and SpiderMonkey has an InternalError. The checker gives the error of `maxDepth` for both, and it hides no other one.
