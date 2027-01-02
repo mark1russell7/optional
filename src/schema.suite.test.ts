@@ -2,7 +2,8 @@
 // Each test case of the dialect runs, or it is skipped with a reason of SKIP_FILES, SKIP_TAGS or SKIP_CASES.
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { pointerText, schemaChecker } from "./schema.ts";
+import { formatPointer } from "./read.ts";
+import { schemaChecker } from "./schema.ts";
 
 interface SuiteTest {
   readonly description: string;
@@ -123,7 +124,7 @@ for (const file of files) {
             expect(result.tag).toBe(test.valid ? "ok" : "err");
             if (result.tag === "err") {
               expect(result.error.length).toBeGreaterThan(0);
-              for (const error of result.error) expect(error.pointer).toBe(pointerText(error.path));
+              for (const error of result.error) expect(error.pointer).toBe(formatPointer(error.path));
             }
           });
         }

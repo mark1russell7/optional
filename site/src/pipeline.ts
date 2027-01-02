@@ -1,6 +1,6 @@
 // The model of the pipeline playground: an input, a start step, a list of steps and an end step.
 // Each step calls the real functions of @mark1russell7/optional. The trace tells the value after each step.
-import { filter, flatMap, fromNullable, fromSentinel, getOr, isSome, map, none, some, toSentinel, unwrap, type Optional } from "@mark1russell7/optional";
+import { filter, flatMap, fromNullable, fromSentinel, getOkOr, getOr, isErr, isSome, map, none, some, toSentinel, tryCatch, unwrap, type Optional } from "@mark1russell7/optional";
 
 /** The marker of the input "a read that throws". */
 export const THROWS: unique symbol = Symbol("throws");
@@ -52,8 +52,8 @@ export const STARTS: readonly Start[] = [
   { id: "fromSentinel", label: "fromSentinel −1", code: "fromSentinel(x, -1)", hint: "The value −1 becomes none.", catches: false, run: (x) => fromSentinel(x, -1) },
   {
     id: "try",
-    label: "try + fromNullable",
-    code: "try { fromNullable(x) } catch { none }",
+    label: "tryCatch + fromNullable",
+    code: "getOkOr(tryCatch(() => fromNullable(x)), none)",
     hint: "An exception of the read becomes none.",
     catches: true,
     run: (x) => fromNullable(x),
@@ -168,26 +168,21 @@ export function run(pipeline: Pipeline): Trace {
   const stations: Station[] = [];
   const stopped = (label: string, code: string, kind: Station["kind"]): Station => ({ kind, label, code, state: "not-run", shown: "not run", note: "The exception stopped the pipeline." });
 
-  let o: Optional<unknown>;
-  try {
-    o = start.run(read(pipeline.input));
-  } catch (error) {
-    if (!start.catches) {
-      const message = error instanceof Error ? error.message : String(error);
-      stations.push({ kind: "start", label: start.label, code: start.code, state: "error", shown: "throws", note: `Error: ${message}. Nothing catches it.` });
-      for (const step of steps) stations.push(stopped(step.label, step.code, "step"));
-      if (end.run !== null) stations.push(stopped(end.label, end.code, "end"));
-      return { stations, result: "an exception", state: "error" };
-    }
-    o = none;
+  const first = tryCatch(() => start.run(read(pipeline.input)), (reason) => (reason instanceof Error ? reason.message : String(reason)));
+  if (isErr(first) && !start.catches) {
+    stations.push({ kind: "start", label: start.label, code: start.code, state: "error", shown: "throws", note: `Error: ${first.error}. Nothing catches it.` });
+    for (const step of steps) stations.push(stopped(step.label, step.code, "step"));
+    if (end.run !== null) stations.push(stopped(end.label, end.code, "end"));
+    return { stations, result: "an exception", state: "error" };
   }
+  let o = getOkOr(first, none);
   stations.push({
     kind: "start",
     label: start.label,
     code: start.code,
     state: isSome(o) ? "some" : "none",
     shown: showOptional(o),
-    note: pipeline.input === THROWS && start.catches ? "The read threw. The catch gave none." : start.hint,
+    note: pipeline.input === THROWS && start.catches ? "The read threw. The fallback gave none." : start.hint,
   });
 
   for (const step of steps) {
@@ -246,8 +241,8 @@ export function code(pipeline: Pipeline): string {
   const lines: string[] = [];
   const x = pipeline.input === THROWS ? "read() // throws" : inputText(pipeline.input);
   if (start.id === "try") {
-    used.add("fromNullable").add("none");
-    lines.push("let o0: Optional<number>;", `try { o0 = fromNullable(${pipeline.input === THROWS ? "read()" : x}); } catch { o0 = none; }`);
+    used.add("fromNullable").add("getOkOr").add("none").add("tryCatch");
+    lines.push(`const o0 = getOkOr(tryCatch(() => fromNullable(${pipeline.input === THROWS ? "read()" : x})), none);`);
   } else {
     used.add(start.id);
     lines.push(`const o0 = ${start.code.replace("(x", `(${pipeline.input === THROWS ? "read()" : x}`)};${pipeline.input === THROWS ? " // read() throws" : ""}`);
@@ -265,8 +260,7 @@ export function code(pipeline: Pipeline): string {
     lines.push(`const result = ${last};`);
   }
   const names = [...used].sort();
-  const typeImport = start.id === "try" ? ", type Optional" : "";
-  return [`import { ${names.join(", ")}${typeImport} } from "@mark1russell7/optional";`, "", ...lines].join("\n");
+  return [`import { ${names.join(", ")} } from "@mark1russell7/optional";`, "", ...lines].join("\n");
 }
 
 /** A named pipeline that the playground offers. */

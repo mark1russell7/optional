@@ -1,4 +1,6 @@
-// With no options, the checker gives the results of version 1.11.0. test/version-1.11.0/README.md tells where that build is from.
+// With no options, the checker gives the results of version 1.11.0, but for the differences that `sameForm` and the
+// generators name. schema-edges.test.ts has a test of each difference. test/version-1.11.0/README.md tells where that
+// build is from.
 import { seedOf } from "@mark1russell7/rigor-generators";
 import * as fc from "fast-check";
 import { execFileSync } from "node:child_process";
@@ -14,6 +16,32 @@ const { schemaChecker: last } = (await import(new URL("../test/version-1.11.0/sc
 function resultsOf(read: Read, schema: unknown, values: readonly unknown[], options: SchemaOptions = {}): unknown {
   const checker = read(schema, options);
   return checker.tag === "err" ? checker : values.map((value) => checker.value(value));
+}
+
+interface Entry {
+  readonly keyword: string;
+  readonly expected?: string;
+  readonly problem?: string;
+}
+const isLoop = (entry: Entry): boolean => entry.problem?.startsWith("the schema refers to itself") === true;
+
+/** The errors or the problems in the form that the two versions share. Version 1.11.0 wrote `1 items` for one item. */
+function entriesOf(entries: readonly Entry[]): readonly Entry[] {
+  // Version 1.11.0 looked for a loop only in a schema with no other problem, and it gave the place where the loop starts.
+  const loops = entries.every(isLoop) ? entries.length : 0;
+  const others = entries.filter((entry) => !isLoop(entry)).map((entry) => {
+    if (entry.expected === undefined) return entry;
+    const words = entry.expected.replace(/^a field name: /, "").replace(/\b1 (item|field|character)s?\b/, "1 $1").replace("one of the 1 values", "the one value");
+    return { ...entry, expected: words === "one of " ? "no value" : words };
+  });
+  return loops === 0 ? others : [{ keyword: "$ref", problem: `${loops} loops` }];
+}
+
+/** The results of `resultsOf` in the form that the two versions share. */
+function sameForm(results: unknown): unknown {
+  if (Array.isArray(results)) return results.map(sameForm);
+  const result = results as { readonly tag: "ok" } | { readonly tag: "err"; readonly error: readonly Entry[] };
+  return result.tag === "ok" ? result : { tag: "err", error: entriesOf(result.error) };
 }
 
 const SUITE = new URL("../test/json-schema-suite/tests/", import.meta.url);
@@ -38,7 +66,7 @@ describe("the results of version 1.11.0", () => {
     for (const { description, schema, externalSchemas, tests } of (JSON.parse(readFileSync(new URL(file, SUITE), "utf8")) as { tests: SuiteCase[] }).tests) {
       const options = externalSchemas === undefined ? {} : { schemas: externalSchemas };
       const values = tests.map((test) => test.data);
-      expect(resultsOf(schemaChecker, schema, values, options), description).toEqual(resultsOf(last, schema, values, options));
+      expect(sameForm(resultsOf(schemaChecker, schema, values, options)), description).toEqual(sameForm(resultsOf(last, schema, values, options)));
     }
   });
 
@@ -55,7 +83,7 @@ describe("the results of version 1.11.0", () => {
           fc.boolean(),
           fc.record(
             {
-              type: fc.oneof(fc.constantFrom("null", "boolean", "object", "array", "number", "string", "integer", "text"), fc.array(fc.constantFrom("null", "object", "array", "string", "integer"), { maxLength: 3 })),
+              type: fc.oneof(fc.constantFrom("null", "boolean", "object", "array", "number", "string", "integer", "text"), fc.uniqueArray(fc.constantFrom("null", "object", "array", "string", "integer"), { maxLength: 3 })),
               enum: fc.array(tie("value"), { maxLength: 3 }), const: tie("value"),
               minLength: count, maxLength: count, pattern: fc.constantFrom("a", "^b+$", "("),
               minimum: count, maximum: count, exclusiveMinimum: count, exclusiveMaximum: count, multipleOf: fc.constantFrom(0, 0.5, 2),
@@ -72,7 +100,7 @@ describe("the results of version 1.11.0", () => {
           fc.record(
             {
               properties: fields, patternProperties: fc.dictionary(fc.constantFrom("^a", "b", "("), tie("schema"), { maxKeys: 2 }), additionalProperties: tie("schema"), unevaluatedProperties: tie("schema"),
-              propertyNames: tie("schema"), minProperties: count, maxProperties: count, required: fc.array(name, { maxLength: 2 }), dependentRequired: fc.dictionary(name, fc.array(name, { maxLength: 2 }), { maxKeys: 2 }), dependentSchemas: fields,
+              propertyNames: tie("schema"), minProperties: count, maxProperties: count, required: fc.uniqueArray(name, { maxLength: 2 }), dependentRequired: fc.dictionary(name, fc.uniqueArray(name, { maxLength: 2 }), { maxKeys: 2 }), dependentSchemas: fields,
             },
             { requiredKeys: [] },
           ),
@@ -82,7 +110,7 @@ describe("the results of version 1.11.0", () => {
               anyOf: list, oneOf: list, not: tie("schema"), if: tie("schema"), then: tie("schema"), else: tie("schema"), unevaluatedProperties: tie("schema"), properties: fields,
             },
             { requiredKeys: [] },
-          ),
+          ).map((one) => ("if" in one ? one : { ...one, ...("then" in one ? { then: true } : {}), ...("else" in one ? { else: true } : {}) })), // Version 1.11.0 found a loop also through a `then` with no `if`.
         ),
       };
     });
@@ -90,7 +118,7 @@ describe("the results of version 1.11.0", () => {
     fc.assert(
       fc.property(schema, fc.array(value, { minLength: 1, maxLength: 6 }), (one, values) => {
         const results = resultsOf(schemaChecker, one, values);
-        expect(results).toEqual(resultsOf(last, one, values));
+        expect(sameForm(results)).toEqual(sameForm(resultsOf(last, one, values)));
         if (!Array.isArray(results)) seen.problems++;
         else for (const result of results as readonly { readonly tag: "ok" | "err" }[]) seen[result.tag]++;
       }),
@@ -100,7 +128,7 @@ describe("the results of version 1.11.0", () => {
     expect(Math.min(seen.problems, seen.ok, seen.err)).toBeGreaterThan(500);
   }, CLOCK_MS);
 
-  it("hold for random references that make loops, with the place of each loop", () => {
+  it("hold for random references that make loops, with the count of the loops", () => {
     const target = fc.constantFrom("#", "#/$defs/a", "#/$defs/b", "#/$defs/c");
     const refers = target.map(($ref) => ({ $ref }));
     const one = fc.oneof(refers, fc.record({ allOf: fc.array(refers, { minLength: 1, maxLength: 2 }), not: refers }, { requiredKeys: ["allOf"] }), refers.map((a) => ({ properties: { a }, items: a })), fc.constant({ type: "object" }));
@@ -108,7 +136,7 @@ describe("the results of version 1.11.0", () => {
     fc.assert(
       fc.property(fc.record({ $defs: fc.record({ a: one, b: one, c: one }), properties: fc.record({ a: refers }) }), (schema) => {
         const results = resultsOf(schemaChecker, schema, [{ a: 1 }]);
-        expect(results).toEqual(resultsOf(last, schema, [{ a: 1 }]));
+        expect(sameForm(results)).toEqual(sameForm(resultsOf(last, schema, [{ a: 1 }])));
         seen[Array.isArray(results) ? "none" : "loops"]++;
       }),
       { numRuns: 1_000, seed: seedOf("optional/version-1.11.0/loops") | 0 },

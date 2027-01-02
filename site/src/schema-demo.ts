@@ -1,5 +1,6 @@
 // The logic of the page schema/: the examples, the check of two JSON texts and the self-check. It has no DOM, so a
 // test examines it in Node.
+import { isErr, tryCatch, type Result } from "@mark1russell7/optional";
 import { schemaChecker, type SchemaError, type SchemaProblem } from "@mark1russell7/optional/schema";
 
 /** One example of the page: a schema and a value. */
@@ -62,20 +63,15 @@ export type Outcome =
   | { readonly kind: "ok" }
   | { readonly kind: "errors"; readonly errors: readonly SchemaError[] };
 
-function parse(text: string): { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly message: string } {
-  try {
-    return { ok: true, value: JSON.parse(text) as unknown };
-  } catch (error) {
-    return { ok: false, message: error instanceof Error ? error.message : String(error) };
-  }
-}
+/** This function reads a JSON text. The error is the message of the parser. */
+const parse = (text: string): Result<unknown, string> => tryCatch(() => JSON.parse(text) as unknown, (reason) => (reason instanceof Error ? reason.message : String(reason)));
 
 /** This function checks the JSON text of a value against the JSON text of a schema. */
 export function outcomeOf(schemaText: string, valueText: string): Outcome {
   const schema = parse(schemaText);
-  if (!schema.ok) return { kind: "json", field: "schema", message: schema.message };
+  if (isErr(schema)) return { kind: "json", field: "schema", message: schema.error };
   const value = parse(valueText);
-  if (!value.ok) return { kind: "json", field: "value", message: value.message };
+  if (isErr(value)) return { kind: "json", field: "value", message: value.error };
   const checker = schemaChecker(schema.value);
   if (checker.tag === "err") return { kind: "problems", problems: checker.error };
   const result = checker.value(value.value);

@@ -33,7 +33,7 @@ import {
   type Result,
   type Validation,
 } from "./index.js";
-import { isPlainObject } from "./read.js";
+import { isPlainObject, type JsonValue } from "./read.js";
 
 /** The seeded draws that a sampler reads. A `Random` of `@mark1russell7/rigor-generators` has these methods. */
 export interface Draw {
@@ -114,7 +114,7 @@ export interface MonoidClaims extends SemigroupClaims {
 }
 
 /** The fields of a semigroup and of a monoid. */
-interface Join<T> {
+export interface Join<T> {
   readonly name: string;
   readonly carrier: Carrier<T>;
   readonly op: Binary<T>;
@@ -171,8 +171,8 @@ export interface Monad<C, A> extends Omit<Functor<C, A>, "level" | "claims"> {
   readonly claims: MonadClaims;
 }
 
-/** A value of JSON. */
-export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
+/** A value of JSON. It is the type `JsonValue` of the entry `/read`. */
+export type Json = JsonValue;
 
 /** The way of a domain to JSON and back. The decoder refuses each value that `encode` does not give. */
 export interface Codec<T> {
@@ -246,7 +246,7 @@ export const optionalCodec = <T>(element: Codec<T>, carrier: Carrier<Optional<T>
       if (isSome(present)) return mapResult(element.decode.apply(present.value), some);
       return isPlainObject(json) && json["tag"] === "none" && Object.keys(json).length === 1 ? ok(none) : err("an optional is the tag none, or the tag some with one value");
     },
-    [null, "none", {}, { tag: "some" }, { tag: "none", value: null }, { tag: "ok", value: null }, ...element.foreign.map((value) => ({ tag: "some", value }))],
+    [null, "none", {}, { tag: "some" }, { tag: "none", value: null }, { tag: "some", value: null, more: null }, { tag: "ok", value: null }, ...element.foreign.map((value) => ({ tag: "some", value }))],
   );
 
 /**
@@ -301,9 +301,7 @@ export const optionalMonoid = <T>(semigroup: Semigroup<T>, carrier: Carrier<Opti
       ...(claims.commutative === true ? { commutative: true } : {}),
       ...(claims.idempotent === true ? { idempotent: true } : {}),
     },
-    refuted: refuted
-      .filter(({ law }) => law === "commutative" || law === "idempotent")
-      .map(({ law, arguments: values, note }) => ({ law, arguments: values.map((value) => some(value)), note: `present values: ${note}` })),
+    refuted: refuted.map(({ law, arguments: values, note }) => ({ law, arguments: values.map((value) => some(value)), note: `present values: ${note}` })),
   };
 };
 
@@ -349,6 +347,8 @@ export const resultCodec = <T, E>(value: Codec<T>, error: Codec<E>, carrier: Car
       { tag: "ok" },
       { tag: "err" },
       { tag: "none" },
+      { tag: "ok", value: null, more: null },
+      { tag: "err", error: null, more: null },
       ...value.foreign.map((entry) => ({ tag: "ok", value: entry })),
       ...error.foreign.map((entry) => ({ tag: "err", error: entry })),
     ],
@@ -441,6 +441,8 @@ export const validationCodec = <T, E>(
       { tag: "invalid", errors: [] },
       { tag: "invalid", errors: "a" },
       { tag: "ok", value: null },
+      { tag: "valid", value: null, more: null },
+      { tag: "invalid", errors: [null], more: null },
       ...value.foreign.map((entry) => ({ tag: "valid", value: entry })),
       ...error.foreign.map((entry) => ({ tag: "invalid", errors: [entry] })),
     ],
@@ -471,16 +473,19 @@ export const validationFunctor = <T, E>(
 /**
  * This function makes the monoid of the validations from a monoid of the values. Two values join, and errors make one
  * list. The identity is the valid identity of the values. The order of the errors is a part of the result, so this
- * monoid is not commutative.
+ * monoid is not commutative. A list keeps an error that comes two times, so the monoid is not idempotent.
  *
  * @param monoid - The monoid of the values.
  * @param error - The domain of the errors.
  * @param carrier - The domain of the validations.
+ * @param errors - Two different errors. With them, the field `refuted` has a counterexample of the two laws. Two equal
+ * errors give no counterexample, and the function then throws a `RangeError`.
  */
 export const validationMonoid = <T, E>(
   monoid: Monoid<T>,
   error: Carrier<E>,
   carrier: Carrier<Validation<T, E>> = validationsOf(monoid.carrier, error),
+  errors?: readonly [E, E],
 ): Monoid<Validation<T, E>> => ({
   level: "monoid",
   name: `${monoid.name} or all errors`,
@@ -488,11 +493,25 @@ export const validationMonoid = <T, E>(
   op: { name: monoid.op.name, symbol: monoid.op.symbol, arity: 2, apply: (a, b) => joinValidations(a, b, monoid.op.apply) },
   identity: { name: monoid.identity.name, symbol: monoid.identity.symbol, arity: 0, value: valid(monoid.identity.value) },
   claims: { closed: true, associative: true, leftIdentity: true, rightIdentity: true },
+  ...(errors === undefined ? {} : { refuted: refutedByErrors(error, errors) }),
 });
+
+/** This function gives the counterexamples of the monoid of the validations from two different errors. */
+const refutedByErrors = <T, E>(error: Carrier<E>, [one, two]: readonly [E, E]): readonly Refutation<Validation<T, E>>[] => {
+  if (error.equals(one, two)) throw new RangeError("the two errors of a counterexample are different");
+  const [a, b] = [error.show(one), error.show(two)];
+  return [
+    { law: "commutative", arguments: [invalid(one), invalid(two)], note: `the errors ${a}, ${b} are not the errors ${b}, ${a}` },
+    { law: "idempotent", arguments: [invalid(one)], note: `the errors ${a}, ${a} are not the error ${a}` },
+  ];
+};
 
 // The elements of the types: numbers and texts.
 
-/** The domain of the whole numbers that a double holds with no loss. It does not have `-0`. */
+/**
+ * The domain of the whole numbers that a double holds with no loss. It does not have `-0`. The entry `/read` accepts `-0`
+ * in a value of JSON, because `JSON.parse` gives it. But `JSON.stringify` writes it as `0`, so a codec of `-0` has a loss.
+ */
 export const WHOLE_NUMBERS: Carrier<number> = {
   name: "whole numbers",
   description: "the integers from -(2^53 - 1) to 2^53 - 1",
@@ -506,13 +525,13 @@ export const WHOLE_NUMBERS: Carrier<number> = {
 /** The letters of the sampled texts. One of them has two UTF-16 units. */
 const LETTERS: readonly string[] = ["a", "b", "\"", "\n", "é", "😀"];
 
-/** The domain of the texts. */
+/** The domain of the texts. A lone surrogate is not in a text of JSON, as in the entry `/read`. */
 export const TEXTS: Carrier<string> = {
   name: "texts",
-  description: "the strings of JavaScript",
+  description: "the strings of JavaScript with no lone surrogate",
   exact: true,
   equals: (a, b) => a === b,
-  contains: (a) => typeof a === "string",
+  contains: (a) => typeof a === "string" && a.isWellFormed(),
   sample: (random) => Array.from({ length: random.int(0, 4) }, () => random.pick(LETTERS)).join(""),
   show: (a) => JSON.stringify(a),
 };
@@ -526,7 +545,7 @@ export const WHOLE_NUMBER_JSON: Codec<number> = codecOf(
 );
 
 /** The texts as JSON texts. */
-export const TEXT_JSON: Codec<string> = codecOf(TEXTS, (a) => a, (json) => (typeof json === "string" ? ok(json) : err("a text is a string")), [1, null, ["a"]]);
+export const TEXT_JSON: Codec<string> = codecOf(TEXTS, (a) => a, (json) => (typeof json === "string" && TEXTS.contains(json) ? ok(json) : err("a text is a string with no lone surrogate")), [1, null, ["a"], "\ud800", "a\udc00"]);
 
 /** The whole numbers under the larger of two values. The smallest member is an identity too, and this structure does not claim it. */
 export const NUMBER_MAX: Semigroup<number> & { readonly level: "semigroup" } = {
@@ -611,7 +630,7 @@ export const TEXT_VALIDATION_JSON: Codec<Validation<string, string>> = validatio
 export const TEXT_VALIDATION_FUNCTOR: Functor<Validation<string, string>, string> = validationFunctor(TEXTS, TEXTS, TEXT_FUNCTIONS, TEXT_VALIDATIONS);
 
 /** The monoid of the validations of a text. It keeps all errors. */
-export const TEXT_VALIDATION_JOIN: Monoid<Validation<string, string>> = validationMonoid(TEXT_JOIN, TEXTS, TEXT_VALIDATIONS);
+export const TEXT_VALIDATION_JOIN: Monoid<Validation<string, string>> = validationMonoid(TEXT_JOIN, TEXTS, TEXT_VALIDATIONS, ["a", "b"]);
 
 /** The map of a number to its present value. It keeps the larger value, and it has no loss. */
 export const NUMBER_TO_OPTIONAL = {

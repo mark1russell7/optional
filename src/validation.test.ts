@@ -8,6 +8,7 @@ import {
   flatMapResult,
   fromResult,
   invalid,
+  invalidOf,
   isValid,
   joinOptionals,
   joinValidations,
@@ -72,6 +73,15 @@ describe("Validation", () => {
     expect(joinValidations(invalid(1), valid("b"), join)).toEqual(invalid(1));
     expect(joinValidations(valid("a"), invalid(2), join)).toEqual(invalid(2));
     expect(joinValidations(invalid(1, 2), invalid(3), join)).toEqual(invalid(1, 2, 3));
+  });
+
+  it("invalidOf takes a list that is too long for the arguments of a function", () => {
+    const errors = Array.from({ length: 300_000 }, (_, i) => i);
+    const [first = 0, ...rest] = errors;
+    const wrapped = invalidOf([first, ...rest]);
+    expect(wrapped.errors.length).toBe(300_000);
+    expect(collectResults(errors.map((e) => err(e)))).toEqual(wrapped);
+    expect(invalidOf(["a", "b"])).toEqual(invalid("a", "b"));
   });
 
   it("collectResults gives all values, or all errors", () => {

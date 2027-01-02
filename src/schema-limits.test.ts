@@ -67,7 +67,7 @@ describe("the rule for patterns", () => {
 });
 
 it("refuses the value null of each option, because JSON text can hold it and null is not a limit", () => {
-  const names = ["maxDepth", "maxSteps", "maxErrors", "patterns", "values", "errors"];
+  const names = ["maxDepth", "maxSteps", "maxErrors", "patterns", "values", "errors", "unknown"];
   for (const name of names) expect(problemsOf(true, JSON.parse(`{"${name}":null}`) as SchemaOptions)).toMatchObject([{ document: "", pointer: "", keyword: name }]);
   // An option with the value undefined is an absent option.
   expect(problemsOf(true, Object.fromEntries(names.map((name) => [name, undefined])) as SchemaOptions)).toEqual([]);
@@ -125,9 +125,9 @@ describe("the limit of steps", () => {
   });
 
   it.each([
-    ["the values of enum", { enum: Array.from({ length: 20_000 }, (_, index) => index) }, -1],
-    ["the names of required", { required: Array.from({ length: 20_000 }, () => "a") }, { a: 1 }],
-    ["the names of dependentRequired", { dependentRequired: { a: Array.from({ length: 20_000 }, () => "a") } }, { a: 1 }],
+    ["the lists and the records of enum", { enum: Array.from({ length: 2_000 }, (_, index) => [index]) }, [-1]],
+    ["the names of required", { required: Array.from({ length: 20_000 }, (_, index) => `k${index}`) }, { a: 1 }],
+    ["the names of dependentRequired", { dependentRequired: { a: Array.from({ length: 20_000 }, (_, index) => `k${index}`) } }, { a: 1 }],
     ["the fields of a record", {}, Object.fromEntries(Array.from({ length: 20_000 }, (_, index) => [`k${index}`, 1]))],
     ["the characters that a pattern reads", { pattern: "a" }, "b".repeat(20_000)],
     ["the characters of minLength", { minLength: 15_000 }, "b".repeat(20_000)],
@@ -337,6 +337,7 @@ describe("the options", () => {
     ["patterns", "fast"],
     ["errors", "one"],
     ["values", "dates"],
+    ["unknown", "refused"],
   ])("gives a problem for the option %s with the value %s", (name, value) => {
     const options = { [name]: value } as SchemaOptions;
     expect(problemsOf({}, options)).toMatchObject([{ document: "", pointer: "", keyword: name }]);

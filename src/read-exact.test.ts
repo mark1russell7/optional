@@ -100,7 +100,8 @@ describe("decodeNumberIn", () => {
   ])("with the range %j expects %s", (range, expected, good, wrong) => {
     const decode = decodeNumberIn(range);
     for (const value of good) expect(decode(value)).toEqual(ok(value));
-    for (const value of [...wrong, NaN, Infinity, -Infinity]) expect([value, decode(value)]).toEqual([value, refusal(expected, "number")]);
+    // With no range, the error of NaN does not say "expected number, found number".
+    for (const value of [...wrong, NaN, Infinity, -Infinity]) expect([value, decode(value)]).toEqual([value, refusal(expected === "number" ? "a finite number" : expected, "number")]);
     expect(decode("0.5")).toEqual(refusal(expected, "string"));
     expect(decode(undefined)).toEqual(refusal(expected, "undefined"));
   });

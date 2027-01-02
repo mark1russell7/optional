@@ -4,6 +4,7 @@
  * field. This entry has no dependency, and the root entry does not change.
  */
 import { err, ok } from "./index.js";
+import { counted, isStackEnd, regexOf } from "./internal.js";
 /** This function tells if a value is a record: an object that is not an array and not `null`. */
 export function isRecord(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -68,6 +69,9 @@ function daysIn(year, month) {
  * A date with no time is the start of that day in UTC. A time with no zone gives `undefined`, because a local time is
  * not one instant. A text that `Date.parse` reads, but that is not ISO 8601, gives `undefined`, for example
  * `Wed, 18 Nov 2026 10:30:00 GMT`. A day that its month does not have, for example `2026-02-30`, also gives `undefined`.
+ *
+ * A leap second has the second 60, and it comes only at the end of a month in UTC, for example `2016-12-31T23:59:60Z`. Its
+ * time is the first instant of the next month, because the time of JavaScript has no leap seconds.
  */
 export function readTime(value) {
     if (typeof value !== "string")
@@ -87,15 +91,21 @@ export function readTime(value) {
     return instantOf(Number(y), Number(mo), Number(d), Number(h), Number(mi), Number(s), Number(fraction.padEnd(3, "0").slice(0, 3)), offset);
 }
 // This function gives the instant of a time of the calendar at the offset `offset`, in minutes east of UTC. A field out
-// of its range, for example the day 31 of a month of 30 days, gives `undefined`.
+// of its range, for example the day 31 of a month of 30 days, gives `undefined`. The second 60 is a leap second.
 function instantOf(year, month, day, hour, minute, second, milliseconds, offset) {
-    if (month < 1 || month > 12 || day < 1 || day > daysIn(year, month) || hour > 23 || minute > 59 || second > 59)
+    if (month < 1 || month > 12 || day < 1 || day > daysIn(year, month) || hour > 23 || minute > 59 || second > 60)
         return undefined;
     // `Date.UTC` adds 1900 to a year below 100, so the year goes in with `setUTCFullYear`.
     const date = new Date(0);
     date.setUTCFullYear(year, month - 1, day);
-    date.setUTCHours(hour, minute, second, milliseconds);
-    return date.getTime() - offset * 60_000;
+    // With the second 60, the date is the start of the next minute.
+    date.setUTCHours(hour, minute, second, second === 60 ? 0 : milliseconds);
+    const time = date.getTime() - offset * 60_000;
+    return second === 60 && !isStartOfMonth(time) ? undefined : time;
+}
+function isStartOfMonth(time) {
+    const date = new Date(time);
+    return date.getUTCDate() === 1 && time % 86_400_000 === 0;
 }
 // The three-letter names of the months and of the days. The names of the days start at Monday.
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -127,10 +137,31 @@ const monthOf = (name) => MONTHS.indexOf(name.toLowerCase()) + 1;
  *
  * Upper case and lower case letters of the names give the same time. The name of the day is not compared with the date.
  * A year of two digits from 00 to 49 is from 2000 to 2049. A year of two digits from 50 to 99 is from 1950 to 1999. The
- * military zones other than `Z` give `undefined`, because RFC 822 gave them the wrong sign. An ISO 8601 text, a space at
- * an end and a day that its month does not have also give `undefined`.
+ * military zones other than `Z` give `undefined`, because RFC 822 gave them the wrong sign.
+ *
+ * An ISO 8601 text, a space at
+ * an end and a day that its month does not have also give `undefined`. A leap second has the same rule as in `readTime`.
+ *
+ * RFC 9110 has a different rule for the year of two digits of its RFC 850 form, and that rule needs the present time.
+ * `httpTimeReader` applies it.
  */
 export function readHttpTime(value) {
+    return httpTimeOfText(value, undefined);
+}
+/**
+ * This function makes a reader with the results of `readHttpTime`, but with the rule of RFC 9110 for the RFC 850 form. In
+ * that form, a year of two digits is the latest year that is not more than 50 years after `now`. For example, with a
+ * `now` in 2026, the year 70 is 2070, and the year 80 is 1980. A `now` that is not a time throws a `RangeError`.
+ */
+export function httpTimeReader({ now }) {
+    const last = new Date(now);
+    last.setUTCFullYear(last.getUTCFullYear() + 50);
+    if (Number.isNaN(last.getTime()))
+        throw new RangeError("the option now is a time in milliseconds");
+    return (value) => httpTimeOfText(value, last);
+}
+// This function reads the forms of `readHttpTime`. With `last`, the RFC 850 form has no time after `last`.
+function httpTimeOfText(value, last) {
     if (typeof value !== "string")
         return undefined;
     const mail = MAIL_TIME.exec(value);
@@ -142,13 +173,18 @@ export function readHttpTime(value) {
     const old = RFC_850_TIME.exec(value);
     if (old !== null) {
         const [, day = "", month = "", year = "", hour = "", minute = "", second = ""] = old;
-        return instantOf(fullYear(year), monthOf(month), Number(day), Number(hour), Number(minute), Number(second), 0, 0);
+        const timeIn = (full) => instantOf(full, monthOf(month), Number(day), Number(hour), Number(minute), Number(second), 0, 0);
+        if (last === undefined)
+            return timeIn(fullYear(year));
+        // The latest year with these two digits, then the year of the century before it. The day 29 of February is not in each of them.
+        const latest = last.getUTCFullYear() - ((last.getUTCFullYear() - Number(year)) % 100);
+        return [latest, latest - 100].map(timeIn).find((time) => time !== undefined && time <= last.getTime());
     }
     const asctime = ASCTIME.exec(value);
     if (asctime === null)
         return undefined;
     const [, month = "", day = "", hour = "", minute = "", second = "", year = ""] = asctime;
-    return instantOf(Number(year), monthOf(month), Number(day.trim()), Number(hour), Number(minute), Number(second), 0, 0);
+    return instantOf(Number(year), monthOf(month), Number(day), Number(hour), Number(minute), Number(second), 0, 0);
 }
 // This function gives the offset of a zone of RFC 5322, in minutes east of UTC, or `undefined` for an unknown zone.
 function zoneOffset(zone) {
@@ -223,11 +259,17 @@ export function decoderOf(reader, expected) {
     };
 }
 /** This decoder gives a text with no space at its two ends (`readText`). It refuses a blank text. */
-export const decodeText = decoderOf(readText, "text");
+export const decodeText = (value) => {
+    const text = readText(value);
+    return text === undefined ? err(decodeError([], typeof value === "string" ? "a text that is not empty" : "text", value)) : ok(text);
+};
 /** This decoder gives a string with no change (`readString`), also an empty string and the spaces at its two ends. */
 export const decodeString = decoderOf(readString, "string");
 /** This decoder gives a finite number (`readNumber`). */
-export const decodeNumber = decoderOf(readNumber, "number");
+export const decodeNumber = (value) => {
+    const number = readNumber(value);
+    return number === undefined ? err(decodeError([], typeof value === "number" ? "a finite number" : "number", value)) : ok(number);
+};
 /**
  * This function makes a decoder of an integer in a range, for example `decodeInteger({ least: 0 })` for a count. An
  * integer outside the range of `Number.isSafeInteger` gives an error, because such a number is not exact. The expected
@@ -261,7 +303,9 @@ export function decodeNumberIn(range) {
         throw new RangeError("no number is in the range");
     const isIn = (value) => (least === undefined || value >= least) && (most === undefined || value <= most) && (above === undefined || value > above) && (below === undefined || value < below);
     const words = rangeWords(range);
-    return decoderOf((value) => (typeof value === "number" && Number.isFinite(value) && isIn(value) ? value : undefined), words === "" ? "number" : `a number${words}`);
+    if (words === "")
+        return decodeNumber;
+    return decoderOf((value) => (typeof value === "number" && Number.isFinite(value) && isIn(value) ? value : undefined), `a number${words}`);
 }
 // This function gives the words of a range after the name of the value, for example ` of 0 or more`. No limit gives no words.
 function rangeWords({ least, most, above, below }) {
@@ -327,16 +371,19 @@ function fieldsReader(shape, options, most) {
             if (result.tag === "ok")
                 fields.push([key, result.value]);
             else if (errors.push(below(key, result.error)) >= most)
-                return err(errors);
+                break;
         }
-        if (refuse) {
+        if (refuse && errors.length < most) {
             for (const key of Object.keys(value)) {
                 if (!keys.has(key) && errors.push({ path: [key], expected, found: kindOf(fieldOf(value, key)) }) >= most)
-                    return err(errors);
+                    break;
             }
         }
+        const [first, ...others] = errors;
+        if (first !== undefined)
+            return err([first, ...others]);
         // `Object.fromEntries` makes an own field also for the key `__proto__`.
-        return errors.length > 0 ? err(errors) : ok(Object.fromEntries(fields));
+        return ok(Object.fromEntries(fields));
     };
 }
 /**
@@ -420,7 +467,8 @@ export function parsePointer(pointer) {
  * writes an index as its digits. An empty path gives the empty pointer. `parsePointer` reads the text back to the keys.
  */
 export function formatPointer(path) {
-    return path.map((step) => `/${String(step).replace(/[~/]/g, (character) => (character === "~" ? "~0" : "~1"))}`).join("");
+    // Each error of a checker makes two pointers. Two calls with fixed texts take less time than one pattern with a function.
+    return path.map((step) => `/${String(step).replaceAll("~", "~0").replaceAll("/", "~1")}`).join("");
 }
 /**
  * This function reads one step of a JSON Pointer from a value. A record gives its own field with that key. An array gives
@@ -436,8 +484,11 @@ export function readStep(value, step) {
 /**
  * This function reads the value that a JSON Pointer (RFC 6901) names in a document, for example a parsed JSON text. The
  * empty pointer gives the document. A missing value gives `undefined`, and so does a text that is not a pointer
- * (`parsePointer`). A value of `null` in the document gives `null`. This function does not throw, and it does not read a
- * field of the prototype, for example `/__proto__` or `/constructor`.
+ * (`parsePointer`). A value of `null` in the document gives `null`. This function does not read a field of the prototype, for
+ * example `/__proto__` or `/constructor`.
+ *
+ * For a value of JSON, this function does not throw. A getter of a program that throws, and a revoked `Proxy`, throw
+ * through it.
  */
 export function readPointer(document, pointer) {
     const steps = parsePointer(pointer);
@@ -460,12 +511,13 @@ export function decodeError(path, expected, value) {
 }
 /**
  * This function makes a decoder of a text that agrees with `pattern`. The pattern has the form of the keyword
- * `pattern` of JSON Schema: a regular expression of ECMA-262 with the flag `u`. As in JSON Schema, the pattern is not
- * anchored: use `^` and `$` to examine the full text. The decoder does not change the text. A bad pattern throws a
- * `SyntaxError` when the decoder is made, not when it decodes.
+ * `pattern` of JSON Schema: a regular expression of ECMA-262 with the flag `u`. A pattern that only the mode with no flag
+ * reads, for example `\-`, gets that mode, as in the entry `/schema`. As in JSON Schema, the pattern is not anchored: use
+ * `^` and `$` to examine the full text. The decoder does not change the text. A bad pattern throws a `SyntaxError` when
+ * the decoder is made, not when it decodes.
  */
 export function decodePattern(pattern, expected) {
-    const test = new RegExp(pattern, "u");
+    const test = regexOf(pattern);
     return (value) => (typeof value === "string" && test.test(value) ? ok(value) : err(decodeError([], expected, value)));
 }
 /**
@@ -493,7 +545,7 @@ export function decodeUniqueList(item, expected, keyOf) {
         for (const [index, entry] of items.value.entries()) {
             const key = keyOf(entry);
             if (seen.has(key))
-                return err(decodeError([index], "an item that the list has one time", entry));
+                return err(decodeError([index], "an item that the list has one time", value[index]));
             seen.add(key);
         }
         return items;
@@ -501,9 +553,12 @@ export function decodeUniqueList(item, expected, keyOf) {
 }
 /** The default limit of the levels of lists and records of `jsonDecoder`: 64. */
 export const DEFAULT_JSON_DEPTH = 64;
-// This function finds the first node of a value that is not a JSON value. `path` is the path of `value`, and `depth` is
-// the count of the lists and the records around it. The function changes `path` only during its own call.
-function jsonProblem(value, path, depth, maxDepth) {
+// A value with fewer lists and records needs no list of the passed ones, so its check stays fast.
+const VISITS_WITH_NO_LIST = 1000;
+// This function finds the first node of a value that is not a JSON value. The path of the walk is the path of `value`, and
+// `depth` is the count of the lists and the records around it. The function changes the path only during its own call.
+function jsonProblem(value, walk, depth) {
+    const { path, maxDepth } = walk;
     if (value === null || typeof value === "boolean")
         return undefined;
     if (typeof value === "string")
@@ -513,17 +568,21 @@ function jsonProblem(value, path, depth, maxDepth) {
     if (!Array.isArray(value) && !isPlainObject(value))
         return decodeError([...path], "a JSON value", value);
     if (depth >= maxDepth)
-        return decodeError([...path], `${maxDepth} levels or less of lists and records`, value);
+        return decodeError([...path], `${counted(maxDepth, "level")} or less of lists and records`, value);
+    if (++walk.visits > VISITS_WITH_NO_LIST && (walk.passed?.get(value) ?? -1) >= depth)
+        return undefined;
     // A list gives each index, also the index of a hole. A record gives its own keys. The cast reads the two in the same way.
     const fields = value;
     const keys = Array.isArray(value) ? Array.from(value.keys()) : Object.keys(fields);
     for (const key of keys) {
         path.push(key);
-        const bad = typeof key === "string" && !key.isWellFormed() ? decodeError([...path], "a key with no lone surrogate", key) : jsonProblem(fields[key], path, depth + 1, maxDepth);
+        const bad = typeof key === "string" && !key.isWellFormed() ? decodeError([...path], "a key with no lone surrogate", key) : jsonProblem(fields[key], walk, depth + 1);
         path.pop();
         if (bad !== undefined)
             return bad;
     }
+    if (walk.visits > VISITS_WITH_NO_LIST)
+        (walk.passed ??= new Map()).set(value, depth);
     return undefined;
 }
 /**
@@ -534,13 +593,27 @@ function jsonProblem(value, path, depth, maxDepth) {
  * - `undefined`, a function, a symbol, a `bigint`, a hole of a list, and an object that is not a list or a plain object
  * - a list or a record below `maxDepth` levels of lists and records
  *
- * The decoder reads only own keys that are texts. It does not copy the value.
+ * The decoder reads only the indexes of a list and the own enumerable keys of a record that are texts. It does not copy
+ * the value. Two accepted values lose a part in `JSON.stringify`: it writes `-0` as `0`, and it writes a list with no
+ * field of another name.
+ *
+ * A `maxDepth` that is not an integer of 0 or more, and not `Infinity`, throws a `RangeError` when the decoder is made.
+ * With `Infinity`, the stack of the program is the limit. A deeper value, and a value with a cycle, give an error at the root.
  */
 export function jsonDecoder(options = {}) {
     const maxDepth = options.maxDepth ?? DEFAULT_JSON_DEPTH;
+    if (!(Number.isInteger(maxDepth) || maxDepth === Infinity) || maxDepth < 0)
+        throw new RangeError("the option maxDepth is an integer of 0 or more, or Infinity");
     return (value) => {
-        const bad = jsonProblem(value, [], 0, maxDepth);
-        return bad === undefined ? ok(value) : err(bad);
+        try {
+            const bad = jsonProblem(value, { maxDepth, path: [], visits: 0, passed: undefined }, 0);
+            return bad === undefined ? ok(value) : err(bad);
+        }
+        catch (reason) {
+            if (!isStackEnd(reason))
+                throw reason;
+            return err(decodeError([], "fewer levels of lists and records, because the stack of the program is full", value));
+        }
     };
 }
 /** This decoder gives a JSON value of `DEFAULT_JSON_DEPTH` levels or less (`jsonDecoder`). */

@@ -1,6 +1,7 @@
 // The full text, place and keyword of each error and of each problem. The official suite proves only which values are
 // valid, so these tables hold the rest: one row for each keyword, and one row for each kind of problem.
 import { describe, expect, it } from "vitest";
+import { err, type Result } from "./index.ts";
 import { ANNOTATION_KEYWORDS, schemaChecker, schemaDecoder, SUPPORTED_KEYWORDS, type SchemaError, type SchemaOptions, type SchemaProblem } from "./schema.ts";
 
 type Outcome = { readonly problems: readonly SchemaProblem[] } | { readonly errors: readonly SchemaError[] };
@@ -23,28 +24,31 @@ const LONG = "a".repeat(61);
 const REFUSALS: readonly (readonly [keyword: string, schema: unknown, value: unknown, errors: readonly SchemaError[]])[] = [
   ["type", { type: "string" }, 1, [bad([], "type", "/type", "string", "number")]],
   ["type", { type: ["string", "null"] }, 1, [bad([], "type", "/type", "string or null", "number")]],
-  ["type", { type: ["string", "string"] }, 1, [bad([], "type", "/type", "string or string", "number")]],
+  ["type", { type: ["string", "string"] }, 1, [bad([], "type", "/type", "string", "number")]],
   ["type", { type: "integer" }, 1.5, [bad([], "type", "/type", "integer", "number")]],
   ["enum", { enum: ["a", 1, null] }, "b", [bad([], "enum", "/enum", 'one of "a",1,null', "string")]],
+  ["enum", { enum: [LONG] }, "b", [bad([], "enum", "/enum", "the one value of the schema", "string")]],
+  ["enum", { enum: [] }, "b", [bad([], "enum", "/enum", "no value", "string")]],
   ["enum", { enum: [LONG, 1] }, "b", [bad([], "enum", "/enum", "one of the 2 values of the schema", "string")]],
   ["const", { const: { a: 1 } }, "b", [bad([], "const", "/const", '{"a":1}', "string")]],
   ["const", { const: LONG }, "b", [bad([], "const", "/const", "the constant of the schema", "string")]],
   ["minLength", { minLength: 2 }, "a", [bad([], "minLength", "/minLength", "a text of 2 characters or more", "string")]],
   ["maxLength", { maxLength: 2 }, "abc", [bad([], "maxLength", "/maxLength", "a text of 2 characters or fewer", "string")]],
   ["pattern", { pattern: "^a+$" }, "b", [bad([], "pattern", "/pattern", "a text that matches ^a+$", "string")]],
+  ["pattern", { pattern: LONG }, "b", [bad([], "pattern", "/pattern", "a text that matches the pattern of the schema", "string")]],
   ["minimum", { minimum: 2 }, 1, [bad([], "minimum", "/minimum", "a number of 2 or more", "number")]],
   ["maximum", { maximum: 2 }, 3, [bad([], "maximum", "/maximum", "a number of 2 or less", "number")]],
   ["exclusiveMinimum", { exclusiveMinimum: 2 }, 2, [bad([], "exclusiveMinimum", "/exclusiveMinimum", "a number more than 2", "number")]],
   ["exclusiveMaximum", { exclusiveMaximum: 2 }, 2, [bad([], "exclusiveMaximum", "/exclusiveMaximum", "a number less than 2", "number")]],
   ["multipleOf", { multipleOf: 0.1 }, 0.25, [bad([], "multipleOf", "/multipleOf", "a multiple of 0.1", "number")]],
   ["minItems", { minItems: 2 }, [1], [bad([], "minItems", "/minItems", "2 items or more", "array")]],
-  ["maxItems", { maxItems: 1 }, [1, 2], [bad([], "maxItems", "/maxItems", "1 items or fewer", "array")]],
+  ["maxItems", { maxItems: 1 }, [1, 2], [bad([], "maxItems", "/maxItems", "1 item or fewer", "array")]],
   ["uniqueItems", { uniqueItems: true }, [1, 1], [bad([], "uniqueItems", "/uniqueItems", "items that are all different", "array")]],
-  ["contains", { contains: { type: "string" } }, [1], [bad([], "contains", "/contains", "1 items or more that the schema of contains accepts", "array")]],
+  ["contains", { contains: { type: "string" } }, [1], [bad([], "contains", "/contains", "1 item or more that the schema of contains accepts", "array")]],
   ["minContains", { contains: { type: "string" }, minContains: 2 }, ["a"], [bad([], "minContains", "/minContains", "2 items or more that the schema of contains accepts", "array")]],
-  ["maxContains", { contains: { type: "string" }, maxContains: 1 }, ["a", "b"], [bad([], "maxContains", "/maxContains", "1 items or fewer that the schema of contains accepts", "array")]],
+  ["maxContains", { contains: { type: "string" }, maxContains: 1 }, ["a", "b"], [bad([], "maxContains", "/maxContains", "1 item or fewer that the schema of contains accepts", "array")]],
   ["minProperties", { minProperties: 2 }, { a: 1 }, [bad([], "minProperties", "/minProperties", "2 fields or more", "object")]],
-  ["maxProperties", { maxProperties: 1 }, { a: 1, b: 2 }, [bad([], "maxProperties", "/maxProperties", "1 fields or fewer", "object")]],
+  ["maxProperties", { maxProperties: 1 }, { a: 1, b: 2 }, [bad([], "maxProperties", "/maxProperties", "1 field or fewer", "object")]],
   ["required", { required: ["a", "b"] }, { b: 1 }, [bad(["a"], "required", "/required", "a value", "undefined")]],
   ["dependentRequired", { dependentRequired: { a: ["b"] } }, { a: 1 }, [bad(["b"], "dependentRequired", "/dependentRequired", "a value, because the field a is present", "undefined")]],
   ["not", { not: { type: "string" } }, "a", [bad([], "not", "/not", "a value that the schema of not refuses", "string")]],
@@ -82,7 +86,7 @@ const REFUSALS: readonly (readonly [keyword: string, schema: unknown, value: unk
   ["properties", { properties: { a: { type: "string" } } }, { a: 1 }, [bad(["a"], "type", "/properties/a/type", "string", "number")]],
   ["patternProperties", { patternProperties: { "^a": { type: "string" } } }, { ab: 1 }, [bad(["ab"], "type", "/patternProperties/^a/type", "string", "number")]],
   ["additionalProperties", { properties: { a: true }, additionalProperties: { type: "string" } }, { a: 1, b: 1 }, [bad(["b"], "type", "/additionalProperties/type", "string", "number")]],
-  ["propertyNames", { propertyNames: { maxLength: 1 } }, { ab: 1 }, [bad(["ab"], "maxLength", "/propertyNames/maxLength", "a text of 1 characters or fewer", "string")]],
+  ["propertyNames", { propertyNames: { maxLength: 1 } }, { ab: 1 }, [bad(["ab"], "maxLength", "/propertyNames/maxLength", "a field name: a text of 1 character or fewer", "string")]],
   ["unevaluatedItems", { prefixItems: [true], unevaluatedItems: { type: "string" } }, [1, 2], [bad([1], "type", "/unevaluatedItems/type", "string", "number")]],
   ["unevaluatedProperties", { properties: { a: true }, unevaluatedProperties: { type: "string" } }, { a: 1, b: 1 }, [bad(["b"], "type", "/unevaluatedProperties/type", "string", "number")]],
   // The schema `false` has no keyword of its own. Its error has the keyword and the place that hold it.
@@ -117,6 +121,9 @@ describe("the errors of a value", () => {
     // A checker that a program wrote has no mode `first`, so the decoder reads its list.
     const own = schemaDecoder(() => ({ tag: "err", error: [bad(["x"], "k", "/k", "one", "null"), bad(["y"], "k", "/k", "two", "null")] }));
     expect(own(null)).toEqual({ tag: "err", error: { path: ["x"], expected: "one", found: "null" } });
+    // The list of such a checker has the type of an array, which can be empty.
+    const empty: (value: unknown) => Result<string, readonly SchemaError[]> = () => err([]);
+    expect(schemaDecoder(empty)(null)).toEqual({ tag: "err", error: { path: [], expected: "a value that the checker accepts", found: "null" } });
   });
 
   it("compares the length of two lists, and the fields of two records", () => {
@@ -166,8 +173,8 @@ const PROBLEMS: readonly ProblemRow[] = [
   ["$ref", { $ref: "#/constructor/prototype" }, [problem("/$ref", "$ref", "no schema is at #/constructor/prototype")]],
   ["$ref", { $ref: "#/__proto__" }, [problem("/$ref", "$ref", "no schema is at #/__proto__")]],
   ["$ref", { $ref: "#/allOf/01", allOf: [true, true] }, [problem("/$ref", "$ref", "no schema is at #/allOf/01")]],
-  // The problem of a loop has the place of the schema that the loop comes back to.
-  ["$ref", { $defs: { a: { allOf: [{ $ref: "#/$defs/a" }] } } }, [problem("/$defs/a", "$ref", LOOP)]],
+  // The problem of a loop has the place of the keyword that closes the loop.
+  ["$ref", { $defs: { a: { allOf: [{ $ref: "#/$defs/a" }] } } }, [problem("/$defs/a/allOf/0/$ref", "$ref", LOOP)]],
   ["$dynamicRef", { $dynamicRef: 1 }, [problem("/$dynamicRef", "$dynamicRef", "a reference is a text")]],
   ["$dynamicRef", { $dynamicRef: "#a" }, [problem("/$dynamicRef", "$dynamicRef", "no schema is at #a")]],
   ["type", { type: "text" }, [problem("/type", "type", TYPE)]],

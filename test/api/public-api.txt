@@ -27,6 +27,7 @@ fromSentinel: .#fromSentinel
 getOkOr: .#getOkOr
 getOr: .#getOr
 invalid: .#invalid
+invalidOf: .#invalidOf
 isErr: .#isErr
 isNone: .#isNone
 isOk: .#isOk
@@ -53,11 +54,13 @@ valid: .#valid
 
 DEFAULT_JSON_DEPTH: ./read#DEFAULT_JSON_DEPTH
 DecodeError: ./read#DecodeError
+DecodeErrors: ./read#DecodeErrors
 Decoded: ./read#Decoded
 DecodedFields: ./read#DecodedFields
 Decoder: ./read#Decoder
 Fields: ./read#Fields
 FieldsOptions: ./read#FieldsOptions
+HttpTimeOptions: ./read#HttpTimeOptions
 IntegerRange: ./read#IntegerRange
 JsonOptions: ./read#JsonOptions
 JsonValue: ./read#JsonValue
@@ -95,6 +98,7 @@ decoderOf: ./read#decoderOf
 fieldOf: ./read#fieldOf
 formatPointer: ./read#formatPointer
 httpTimeOf: ./read#httpTimeOf
+httpTimeReader: ./read#httpTimeReader
 isPlainObject: ./read#isPlainObject
 isRecord: ./read#isRecord
 isUnsafeKey: ./read#isUnsafeKey
@@ -126,12 +130,15 @@ JsonSchema: ./schema#JsonSchema
 SUPPORTED_KEYWORDS: ./schema#SUPPORTED_KEYWORDS
 SchemaChecker: ./schema#SchemaChecker
 SchemaError: ./schema#SchemaError
+SchemaErrors: ./schema#SchemaErrors
 SchemaLimits: ./schema#SchemaLimits
 SchemaOptions: ./schema#SchemaOptions
 SchemaProblem: ./schema#SchemaProblem
+SchemaProblems: ./schema#SchemaProblems
 SchemaRefusal: ./schema#SchemaRefusal
 UNSUPPORTED_KEYWORDS: ./schema#UNSUPPORTED_KEYWORDS
 UNTRUSTED_OPTIONS: ./schema#UNTRUSTED_OPTIONS
+cachedSchemaChecker: ./schema#cachedSchemaChecker
 checkSchema: ./schema#checkSchema
 pointerText: ./schema#pointerText
 schemaChecker: ./schema#schemaChecker
@@ -146,6 +153,7 @@ ContainerOperation: ./structure#ContainerOperation
 Draw: ./structure#Draw
 Functor: ./structure#Functor
 FunctorClaims: ./structure#FunctorClaims
+Join: ./structure#Join
 JoinLaw: ./structure#JoinLaw
 Json: ./structure#Json
 Mapping: ./structure#Mapping
@@ -274,6 +282,9 @@ export declare const getOr: <T, U>(o: Optional<T>, fallback: U) => T | U;
 ### .#invalid
 export declare const invalid: <E>(...errors: readonly [E, ...E[]]) => Invalid<E>;
 
+### .#invalidOf
+export declare const invalidOf: <E>(errors: readonly [E, ...E[]]) => Invalid<E>;
+
 ### .#isErr
 export declare const isErr: <T, E>(r: Result<T, E>) => r is Err<E>;
 
@@ -326,6 +337,8 @@ export declare const toResult: <T, E>(v: Validation<T, E>) => Result<T, readonly
 export declare const toSentinel: <T, S>(o: Optional<T>, sentinel: S) => T | S;
 
 ### .#tryCatch
+export declare function tryCatch<P extends PromiseLike<unknown>>(f: () => PromiseOnly<P>): Result<P, unknown>;
+export declare function tryCatch<P extends PromiseLike<unknown>, E>(f: () => PromiseOnly<P>, onError: (thrown: unknown) => E): Result<P, E>;
 export declare function tryCatch<T>(f: () => T): Result<T, unknown>;
 export declare function tryCatch<T, E>(f: () => T, onError: (thrown: unknown) => E): Result<T, E>;
 
@@ -349,6 +362,9 @@ export interface DecodeError {
     readonly found: ValueKind;
 }
 
+### ./read#DecodeErrors
+export type DecodeErrors = readonly [DecodeError, ...DecodeError[]];
+
 ### ./read#Decoded
 export type Decoded<D> = D extends Decoder<infer T> ? T : never;
 
@@ -366,6 +382,11 @@ export type Fields = Readonly<Record<string, unknown>>;
 ### ./read#FieldsOptions
 export interface FieldsOptions {
     readonly unknown?: "ignore" | "refuse";
+}
+
+### ./read#HttpTimeOptions
+export interface HttpTimeOptions {
+    readonly now: number;
 }
 
 ### ./read#IntegerRange
@@ -419,7 +440,7 @@ export declare function arrayOf<T>(value: unknown, key: string, item: Reader<T>)
 export declare function booleanOf(value: unknown, key: string): boolean | undefined;
 
 ### ./read#checkFields
-export declare function checkFields<S extends Shape>(shape: S, options?: FieldsOptions): (value: unknown) => Result<DecodedFields<S>, readonly DecodeError[]>;
+export declare function checkFields<S extends Shape>(shape: S, options?: FieldsOptions): (value: unknown) => Result<DecodedFields<S>, DecodeErrors>;
 
 ### ./read#decodeAbsentOr
 export declare function decodeAbsentOr<T>(decoder: Decoder<T>): Decoder<T | undefined>;
@@ -492,6 +513,9 @@ export declare function formatPointer(path: Path): string;
 
 ### ./read#httpTimeOf
 export declare function httpTimeOf(value: unknown, key: string): number | undefined;
+
+### ./read#httpTimeReader
+export declare function httpTimeReader({ now }: HttpTimeOptions): Reader<number>;
 
 ### ./read#isPlainObject
 export declare function isPlainObject(value: unknown): value is Fields;
@@ -572,7 +596,7 @@ export type JsonSchema = boolean | Fields;
 export declare const SUPPORTED_KEYWORDS: readonly string[];
 
 ### ./schema#SchemaChecker
-export type SchemaChecker<T = unknown> = (value: unknown) => Result<T, readonly SchemaError[]>;
+export type SchemaChecker<T = unknown> = (value: unknown) => Result<T, SchemaErrors>;
 
 ### ./schema#SchemaError
 export interface SchemaError extends DecodeError {
@@ -580,6 +604,9 @@ export interface SchemaError extends DecodeError {
     readonly keyword: string;
     readonly schemaPointer: string;
 }
+
+### ./schema#SchemaErrors
+export type SchemaErrors = readonly [SchemaError, ...SchemaError[]];
 
 ### ./schema#SchemaLimits
 export interface SchemaLimits {
@@ -594,6 +621,7 @@ export interface SchemaOptions extends Partial<SchemaLimits> {
     readonly patterns?: "any" | "linear";
     readonly values?: "any" | "json";
     readonly errors?: "all" | "first";
+    readonly unknown?: "ignore" | "refuse";
 }
 
 ### ./schema#SchemaProblem
@@ -604,13 +632,16 @@ export interface SchemaProblem {
     readonly problem: string;
 }
 
+### ./schema#SchemaProblems
+export type SchemaProblems = readonly [SchemaProblem, ...SchemaProblem[]];
+
 ### ./schema#SchemaRefusal
 export type SchemaRefusal = {
     readonly tag: "schema";
-    readonly problems: readonly SchemaProblem[];
+    readonly problems: SchemaProblems;
 } | {
     readonly tag: "value";
-    readonly errors: readonly SchemaError[];
+    readonly errors: SchemaErrors;
 };
 
 ### ./schema#UNSUPPORTED_KEYWORDS
@@ -622,6 +653,9 @@ export declare const UNTRUSTED_OPTIONS: SchemaLimits & {
     readonly patterns: "linear";
 };
 
+### ./schema#cachedSchemaChecker
+export declare function cachedSchemaChecker<T = unknown>(schema: unknown, options?: SchemaOptions): Result<SchemaChecker<T>, SchemaProblems>;
+
 ### ./schema#checkSchema
 export declare function checkSchema(schema: unknown, value: unknown, options?: SchemaOptions): Result<unknown, SchemaRefusal>;
 
@@ -629,10 +663,10 @@ export declare function checkSchema(schema: unknown, value: unknown, options?: S
 export declare function pointerText(path: Path): string;
 
 ### ./schema#schemaChecker
-export declare function schemaChecker<T = unknown>(schema: unknown, options?: SchemaOptions): Result<SchemaChecker<T>, readonly SchemaProblem[]>;
+export declare function schemaChecker<T = unknown>(schema: unknown, options?: SchemaOptions): Result<SchemaChecker<T>, SchemaProblems>;
 
 ### ./schema#schemaDecoder
-export declare function schemaDecoder<T>(checker: SchemaChecker<T>): Decoder<T>;
+export declare function schemaDecoder<T>(checker: (value: unknown) => Result<T, readonly SchemaError[]>): Decoder<T>;
 
 ### ./structure#Binary
 export interface Binary<T> {
@@ -699,13 +733,19 @@ export interface FunctorClaims {
     readonly mapComposition: true;
 }
 
+### ./structure#Join
+export interface Join<T> {
+    readonly name: string;
+    readonly carrier: Carrier<T>;
+    readonly op: Binary<T>;
+    readonly refuted?: readonly Refutation<T>[];
+}
+
 ### ./structure#JoinLaw
 export type JoinLaw = "commutative" | "idempotent";
 
 ### ./structure#Json
-export type Json = null | boolean | number | string | readonly Json[] | {
-    readonly [key: string]: Json;
-};
+export type Json = JsonValue;
 
 ### ./structure#Mapping
 export interface Mapping<A, B> {
@@ -946,7 +986,7 @@ export declare const validationCodec: <T, E>(value: Codec<T>, error: Codec<E>, c
 export declare const validationFunctor: <T, E>(value: Carrier<T>, error: Carrier<E>, functions: readonly Mapping<T, T>[], carrier?: Carrier<Validation<T, E>>) => Functor<Validation<T, E>, T>;
 
 ### ./structure#validationMonoid
-export declare const validationMonoid: <T, E>(monoid: Monoid<T>, error: Carrier<E>, carrier?: Carrier<Validation<T, E>>) => Monoid<Validation<T, E>>;
+export declare const validationMonoid: <T, E>(monoid: Monoid<T>, error: Carrier<E>, carrier?: Carrier<Validation<T, E>>, errors?: readonly [E, E]) => Monoid<Validation<T, E>>;
 
 ### ./structure#validationsOf
 export declare const validationsOf: <T, E>(value: Carrier<T>, error: Carrier<E>) => Carrier<Validation<T, E>>;

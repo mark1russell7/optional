@@ -2,6 +2,17 @@
 
 The Optional and the Result of the family. An optional is a value that is present (`some`) or absent (`none`). It replaces `null`, `undefined` and exceptions in a total evaluation. A result is a value (`ok`) or an error (`err`).
 
+```sh
+pnpm add @mark1russell7/optional
+```
+
+| Entry | What it has |
+|---|---|
+| `@mark1russell7/optional` | Optional values, results and validations |
+| `@mark1russell7/optional/read` | [Typed reads](#typed-reads) of unknown values: readers and decoders |
+| `@mark1russell7/optional/schema` | [Checks of a value](#schema-checks) against a JSON Schema of draft 2020-12 |
+| `@mark1russell7/optional/structure` | The [structures](#structures) of the types as data, with their laws |
+
 ```ts
 import { fromNullable, getOr, map, none, some, type Optional } from "@mark1russell7/optional";
 
@@ -40,6 +51,7 @@ getOr(fromNullable(undefined), 0);  // 0
 | `fromOptional(o, error)`, `toOptional(r)` | The change between an optional and a result. The tests check the round trip. |
 | `Validation<T, E>`, `Valid<T>`, `Invalid<E>` | The types: `{ tag: "valid", value }` or `{ tag: "invalid", errors }` with one error or more |
 | `valid(value)`, `invalid(...errors)`, `isValid(v)` | The two kinds of validation, and the type guard |
+| `invalidOf(errors)` | The invalid validation of a list with one error or more. Use it for a long list, because a call with too many arguments stops. |
 | `collectResults(results)` | The values of a list of results, or all errors of the list |
 | `joinValidations(a, b, join)`, `mapValidation(v, f)` | The join of two validations, which keeps all errors, and a function on the value |
 | `fromResult(r)`, `toResult(v)` | The change between a result and a validation. The result has the list of all errors. |
@@ -89,7 +101,7 @@ A monad is a functor too. `TYPES` has these structures for numbers and texts. Th
 | `optionalsOf`, `resultsOf`, `validationsOf` | The domain: the members, their equality, their text and a sampler with a seed |
 | `optionalCodec`, `resultCodec`, `validationCodec` | The way to JSON and back |
 | `optionalMonad`, `resultMonad`, `validationFunctor` | The monad or the functor |
-| `optionalMonoid`, `validationMonoid` | The monoid from the join of the elements |
+| `optionalMonoid`, `validationMonoid` | The monoid from the join of the elements. The last parameter of `validationMonoid` gives two different errors. They show that the monoid is not commutative and not idempotent. |
 
 ```ts
 import { none, some, type Optional } from "@mark1russell7/optional";
@@ -117,6 +129,7 @@ The entry `@mark1russell7/optional/read` reads unknown values, for example the v
 | `readString`, `stringOf`, `decodeString` | A string with no change, for example a password or an edited text. An empty string stays. |
 | `readTime(value)` | The milliseconds of an ISO 8601 text: a date, or a date and a time with a zone. Other texts give `undefined`. |
 | `readHttpTime(value)` | The milliseconds of a date of HTTP (RFC 9110) or of mail and RSS (RFC 5322), for example `Wed, 18 Nov 2026 10:30:00 GMT` |
+| `httpTimeReader({ now })` | A reader of the same dates, with your clock. A date of RFC 850 has a year of two digits, and `now` gives its century. |
 | `readArray(value, item)` | The items that the reader `item` reads. The reader drops each other item. |
 | `fieldOf`, `textOf`, `numberOf`, `booleanOf`, `timeOf`, `httpTimeOf`, `recordOf`, `arrayOf` | The same reads on an own field of a record |
 | `decodeText`, `decodeNumber`, `decodeBoolean`, `decodeTime`, `decodeHttpTime`, `decodeRecord`, `decoderOf(reader, expected)` | Decoders of one value |
@@ -134,7 +147,7 @@ The entry `@mark1russell7/optional/read` reads unknown values, for example the v
 | `decodePattern(pattern, expected)` | A decoder of a text that agrees with a pattern of JSON Schema (flag `u`, not anchored). It does not change the text. |
 | `decodeAbsentOr(decoder)` | A decoder of a field that can be absent. Only `undefined` is absent: `null` goes to `decoder`. |
 | `decodeNullable(decoder)` | A decoder that gives `null` for `null`. Each other value goes to `decoder`, also `undefined`. |
-| `checkFields(shape, options)` | A check of a record that gives one error for each bad field, not only the first. `decodeFields` gives the first of these errors. |
+| `checkFields(shape, options)`, `DecodeErrors` | A check of a record that gives one error for each bad field, not only the first. `DecodeErrors` is the type of its list, with one error or more. `decodeFields` gives the first of these errors. |
 | `decodeUniqueList(item, expected, keyOf)` | A decoder of a list with one item or more and no two items with the same key |
 | `decodeJson`, `jsonDecoder({ maxDepth })`, `JsonValue` | A decoder of a JSON value: finite numbers, no lone surrogate, only lists and plain objects, `DEFAULT_JSON_DEPTH` (64) levels or less |
 | `isUnsafeKey(value)`, `UNSAFE_KEYS` | `true` for `__proto__`, `constructor` and `prototype`, the keys that code which writes a record by name must not use |
@@ -153,8 +166,10 @@ if (result.tag === "err") pathText(result.error.path); // "$.items[1].sent"
 
 The entry `@mark1russell7/optional/schema` checks a value against a JSON Schema of draft 2020-12. It has no dependency.
 
-- A bad value gives one error for each bad field, not only the first error. Each error has the JSON Pointer (RFC 6901) of its field.
+- A bad value gives the errors of all its bad fields, not only the first error. Each keyword that refuses a field gives one error, so one field can have more than one.
+- Each error has the JSON Pointer (RFC 6901) of its field. An error does not hold the value of a field, but its pointer holds the keys. Do not write an error to a log when a key can be a secret.
 - The checker reads the schema one time, before the first value. A bad schema gives a list of problems, and no checker.
+- By default, the checker ignores a keyword that it does not know, as draft 2020-12 tells. With the option `unknown: "refuse"`, such a keyword is a problem of the schema. Use it for a schema that you write: it finds a misspelled keyword.
 - The checker reads the schema as data. It makes no code from a text, so it operates under a content security policy with no `unsafe-eval`.
 - The checker does not fetch a schema. The option `schemas` gives the documents that a `$ref` refers to.
 - For a schema or a value that a different person wrote, use the options `UNTRUSTED_OPTIONS`. They give each check limits, so it always ends in a short time with a `Result` ([Limits](#limits)).
@@ -166,13 +181,15 @@ The entry `@mark1russell7/optional/schema` checks a value against a JSON Schema 
 | `checkSchema(schema, value, options?)` | A `Result` in one call: the value, or a `SchemaRefusal`. Its parameters and its result are data. It reads the schema at each call. |
 | `SchemaRefusal` | The reason of the refusal: `{ tag: "schema", problems }` for a bad schema, `{ tag: "value", errors }` for a bad value |
 | `schemaChecker(schema, options?)` | A `Result`: a checker, or the problems of the schema. Each problem has its document, JSON Pointer, keyword and words. |
+| `cachedSchemaChecker(schema, options?)` | The result of `schemaChecker`, kept for the next call with the same schema object and the same options object. Do not change a schema after its first use. |
+| `SchemaErrors`, `SchemaProblems` | The lists of the errors of a value and of the problems of a schema, with one entry or more |
 | `SchemaChecker<T>` | A checker: the value, or a list of `SchemaError`. `T` is a statement of the caller, not a proof. |
-| `SchemaOptions` | The options: `schemas`, `patterns`, `values`, `errors` and the three limits |
+| `SchemaOptions` | The options: `schemas`, `patterns`, `values`, `errors`, `unknown` and the three limits |
 | `UNTRUSTED_OPTIONS` | The options for each schema and value that a different person wrote: the rule `linear` for patterns, the rule `json` for values, and the three limits |
 | `SchemaLimits` | The limits `maxDepth`, `maxSteps` and `maxErrors` |
 | `SchemaError` | A `DecodeError` of the entry `/read`, with three more fields: `pointer`, `keyword` and `schemaPointer` |
 | `schemaDecoder(checker)` | A decoder of the entry `/read`, with the first error of the checker. It stops at that error. |
-| `pointerText(path)` | The JSON Pointer of a path, for example `/lines/0/sku` |
+| `pointerText(path)` | Deprecated: use `formatPointer` of the entry `/read`. It gives the same text. |
 | `SUPPORTED_KEYWORDS`, `ANNOTATION_KEYWORDS`, `UNSUPPORTED_KEYWORDS` | The keywords that the checker applies, the keywords that refuse no value, and the keywords that it does not support, each with the reason |
 
 ```ts
@@ -209,6 +226,7 @@ const checker = schemaChecker(schema, { ...UNTRUSTED_OPTIONS, errors: "first", m
 | `patterns` | `any` | `linear` | With `linear`, the checker refuses a regular expression whose time can grow faster than the text. The refusal is a problem of the schema, with the reason. |
 | `values` | `any` | `json` | With `json`, the check refuses each value that JSON does not have, for example a `Date`, `NaN` or a field with the value `undefined`. |
 | `errors` | `all` | not set | With `first`, the check stops at the first bad field and gives one error. |
+| `unknown` | `ignore` | not set | With `refuse`, a keyword that the checker does not know is a problem of the schema. |
 
 A check that gets to a limit stops, and gives a `Result` with one more error. The error has the root as its path, and its `keyword` is the name of the limit. The errors before it are correct, but the list is not complete.
 
@@ -242,6 +260,8 @@ The site [mark1russell7.github.io/optional](https://mark1russell7.github.io/opti
 
 - The pipeline playground shows the value after each step. After a `none`, the functions of the next steps do not operate.
 - The law panel checks the functor laws and the monad laws on random cases from a seed.
+- The typed reads section decodes a feed that you edit, and shows the path of each bad field.
+- The API tables name each export of the four entries. A test compares them with the entries.
 - The page [schema](https://mark1russell7.github.io/optional/schema/) checks a value against a schema. The page has a content security policy with no `unsafe-eval`. At each load, it checks its examples. The site check of CI fails when a check fails or the policy stops the checker.
 
 The source of the site is in `site/`. `pnpm --filter @optional/site run dev` starts it.
@@ -250,9 +270,16 @@ The source of the site is in `site/`. `pnpm --filter @optional/site run dev` sta
 
 ```sh
 pnpm install
-pnpm check    # the type check, the tests and the writing rules, also of the site
+pnpm check    # the type check, the tests, the conventions, the API report and the writing rules, also of the site
 pnpm build    # dist/: commit it after a change, because a github: dependency does not build the package
 ```
+
+The package has no linter and no formatter of TypeScript, because the template of these repositories gives none to a package. The type check is strict, and `pnpm lint:ste` examines the prose.
+
+Two scripts read times. Start them in CI only, because a time from a shared computer tells nothing:
+
+- `bench/speed-gate.ts` times each case on the base commit and on the head. The workflow `speed.yml` starts it on each pull request that changes `dist/` or `bench/`.
+- `bench/growth-gate.ts` compares the time of each case for 1,000 and for 10,000 items. It finds a cost that grows as the square. No workflow starts it at this time: its step is in the patch `notes/workflow-gates.patch`.
 
 ## Writing style
 

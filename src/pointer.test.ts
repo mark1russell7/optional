@@ -1,6 +1,9 @@
+import { seedOf } from "@mark1russell7/rigor-generators";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { formatPointer, parsePointer, readPointer, readStep } from "./read.ts";
+
+fc.configureGlobal({ ...fc.readConfigureGlobal(), seed: seedOf("optional/pointer") | 0 });
 
 // The document of section 5 of RFC 6901.
 const RFC_DOCUMENT: unknown = JSON.parse(`{

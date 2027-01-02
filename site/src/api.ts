@@ -1,5 +1,5 @@
-// The API table of the README, with one live example for each export. The page calls each example
-// with the functions of the package and shows the result.
+// The API table of the root entry, with one live example for each export. The page calls each example with the functions of
+// the package and shows the result. entries.ts has the tables of the other entries.
 import {
   collectResults,
   err,
@@ -13,6 +13,7 @@ import {
   getOkOr,
   getOr,
   invalid,
+  invalidOf,
   isErr,
   isNone,
   isOk,
@@ -169,10 +170,11 @@ export const API: readonly ApiRow[] = [
     ],
   },
   {
-    names: ["Validation<T, E>", "Valid<T>", "Invalid<E>", "valid(value)", "invalid(...errors)", "isValid(v)"],
+    names: ["Validation<T, E>", "Valid<T>", "Invalid<E>", "valid(value)", "invalid(...errors)", "invalidOf(errors)", "isValid(v)"],
     what: "A value or all errors: { tag: \"valid\", value } or { tag: \"invalid\", errors }.",
     examples: [
       { code: "JSON.stringify(valid(4))", run: () => JSON.stringify(valid(4)) },
+      { code: "JSON.stringify(invalidOf([\"no key\", \"no name\"]))", run: () => JSON.stringify(invalidOf(["no key", "no name"])) },
       { code: "isValid(invalid(\"no key\"))", run: () => isValid(invalid("no key")) },
     ],
   },

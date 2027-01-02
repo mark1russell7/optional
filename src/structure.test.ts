@@ -1,9 +1,10 @@
 import { random, seedOf } from "@mark1russell7/rigor-generators";
 import { assertPackage, checkClaims, checkPackage, LAWS, type AnyLaw, type LawName, type LawReport, type TypeForm } from "@mark1russell7/structures/catalog";
 import * as fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import packageJson from "../package.json" with { type: "json" };
 import * as api from "./index.ts";
+import { decodeJson, type JsonValue } from "./read.ts";
 import * as entry from "./structure.ts";
 import type { Carrier, Semigroup } from "./structure.ts";
 
@@ -98,6 +99,8 @@ describe("the claims of the entry", () => {
       "optional texts (join): commutative",
       "optional texts (join): idempotent",
       "texts → optional texts: keepsIdentities",
+      "texts (join) or all errors: commutative",
+      "texts (join) or all errors: idempotent",
     ]);
     for (const { s, law, arguments: values } of refuted) {
       const { arity, check }: AnyLaw = LAWS[law as LawName];
@@ -139,7 +142,7 @@ describe("the domains", () => {
         expect(domain.equals(a, a)).toBe(true);
         expect(domain.equals(a, b)).toBe(domain.show(a) === domain.show(b));
       }),
-      { seed: 7, numRuns: RUNS },
+      { seed: seedOf("optional/structure/codec") | 0, numRuns: RUNS },
     );
   });
 
@@ -165,6 +168,7 @@ describe("the domains", () => {
   it("a value that is near a member is not a member", () => {
     const near: readonly (readonly [Carrier<Any>, readonly Any[]])[] = [
       [WHOLE_NUMBERS, [-0, 1.5, 2 ** 53, Number.NaN]],
+      [entry.TEXTS, ["\ud800", "a\udc00"]],
       [OPTIONAL_NUMBERS, [some(1.5), LOST]],
       [entry.NUMBER_RESULTS, [api.ok(1.5), api.err(1), LOST]],
       [entry.TEXT_VALIDATIONS, [api.valid(1), api.invalid<Any>("a", 1), { tag: "invalid", errors: [] }, { tag: "lost", errors: ["a"] }]],
@@ -234,6 +238,23 @@ describe("the monoid of the optional values of a semigroup", () => {
   });
 });
 
+describe("the monoid of the validations", () => {
+  it("has counterexamples only when the caller gives two different errors", () => {
+    const { TEXTS, validationMonoid } = entry;
+    expect(validationMonoid(TEXT_JOIN, TEXTS)).not.toHaveProperty("refuted");
+    expect(validationMonoid(TEXT_JOIN, WHOLE_NUMBERS, undefined, [1, 2]).refuted).toEqual([
+      { law: "commutative", arguments: [api.invalid(1), api.invalid(2)], note: "the errors 1, 2 are not the errors 2, 1" },
+      { law: "idempotent", arguments: [api.invalid(1)], note: "the errors 1, 1 are not the error 1" },
+    ]);
+    expect(() => validationMonoid(TEXT_JOIN, TEXTS, undefined, ["a", "a"])).toThrow(RangeError);
+  });
+});
+
+it("one type is the JSON of the entries /read and /structure", () => {
+  expectTypeOf<entry.Json>().toEqualTypeOf<JsonValue>();
+  expectTypeOf<entry.Monoid<string>>().toExtend<entry.Join<string>>();
+});
+
 describe("the codecs", () => {
   it("write the value itself", () => {
     const { NUMBER_RESULT_JSON, OPTIONAL_NUMBER_JSON, TEXT_VALIDATION_JSON } = entry;
@@ -241,7 +262,24 @@ describe("the codecs", () => {
     expect(OPTIONAL_NUMBER_JSON.encode.apply(none)).toEqual({ tag: "none" });
     expect(NUMBER_RESULT_JSON.encode.apply(api.err("no"))).toEqual({ tag: "err", error: "no" });
     expect(TEXT_VALIDATION_JSON.encode.apply(api.invalid("a", "b"))).toEqual({ tag: "invalid", errors: ["a", "b"] });
-    expect(TEXT_VALIDATION_JSON.decode.apply({ tag: "invalid", errors: ["a", 1, 2] })).toEqual(api.err("a text is a string, a text is a string"));
+    expect(TEXT_VALIDATION_JSON.decode.apply({ tag: "invalid", errors: ["a", 1, 2] })).toEqual(api.err("a text is a string with no lone surrogate, a text is a string with no lone surrogate"));
+  });
+
+  const codecs = parts.filter((s) => s.level === "codec");
+
+  it.each(codecs)("$name: a value with one more field is refused", async (codec) => {
+    await fc.assert(
+      fc.property(seeds, (seed) => {
+        const json = codec.encode.apply(codec.carrier.sample(random(seed)));
+        expect(codec.decode.apply(json).tag).toBe("ok");
+        if (typeof json === "object") expect(codec.decode.apply({ ...json, more: null }).tag).toBe("err");
+      }),
+      { seed: seedOf("optional/structure/more") | 0, numRuns: RUNS },
+    );
+  });
+
+  it("agree with the entry /read on the values of JSON", () => {
+    for (const text of ["a", "\ud800", "a\udc00", "\u{1f600}"]) expect(entry.TEXT_JSON.decode.apply(text).tag, JSON.stringify(text)).toBe(decodeJson(text).tag);
   });
 
   it("each foreign value is refused, with a reason", () => {
