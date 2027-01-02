@@ -2,6 +2,12 @@
 
 This file lists the changes of each version of `@mark1russell7/optional`. The versions follow Semantic Versioning.
 
+## 1.12.1
+
+### Patch Changes
+
+- Release the files that the current dependencies build. The shipped files differed from npm at the same version, and no code of the package changed (a dependency or tool update).
+
 ## 1.12.0
 
 ### Minor Changes
